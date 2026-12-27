@@ -59,7 +59,10 @@ function renderVolumePage(volume) {
   const pageUrl = `${SITE}${volumePagePath(volume)}`;
   const sharedTitle = `通鉴书房 · 资治通鉴${juan}${ji}音注竖排双行夹注`;
   const sharedDescription = `像翻阅纸本胡注本一样读《资治通鉴》${juan}${ji}：竖排右起、双行小字夹注、乌丝栏/朱丝栏切换。`;
-  const sourceText = `本页为「通鉴书房」试读样本，正文与胡三省音注均取自公有领域古籍（参照维基文库《资治通鉴（胡三省音注）》${volume.sourceRef || volume.id}），标点为本站试行版，不含任何现代出版社版权校勘记或专有评注。`;
+  const coverage = volume.coverage === 'full' ? '全文' : '节选样本';
+  const sourceText =
+    (volume.sourceNote && volume.sourceNote.hans) ||
+    `本页为《资治通鉴》${juan}（${ji}）${coverage}。正文与胡三省音注均属公有领域古籍；本站仅取原文与旧注，未采用底本的现代译文或校勘记。标点、分段与繁简对应为试行整理版，尚待以古刻本影像复核。`;
 
   let html = template;
 

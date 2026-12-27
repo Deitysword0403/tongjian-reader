@@ -6,6 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,7 +40,7 @@ for (let i = 0; i < sorted.length; i += chunkSize) chunks.push(sorted.slice(i, i
 
 fs.mkdirSync(outDir, { recursive: true });
 for (const name of fs.readdirSync(outDir)) {
-  if (/^noto-serif-(tc|sc)-\d+-\d+\.woff2$/.test(name)) fs.rmSync(path.join(outDir, name));
+  if (/^noto-serif-(tc|sc)-\d+-\d+(?:-[0-9a-f]+)?\.woff2$/.test(name)) fs.rmSync(path.join(outDir, name));
 }
 
 let totalBytes = 0;
@@ -62,7 +63,8 @@ for (const family of families) {
       const fontResponse = await fetch(fontUrl);
       if (!fontResponse.ok) throw new Error(`Font download failed: ${fontResponse.status} ${fontUrl}`);
       const buffer = Buffer.from(await fontResponse.arrayBuffer());
-      const fileName = `${family.slug}-${weight}-${String(index + 1).padStart(2, '0')}.woff2`;
+      const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 10);
+      const fileName = `${family.slug}-${weight}-${String(index + 1).padStart(2, '0')}-${hash}.woff2`;
       fs.writeFileSync(path.join(outDir, fileName), buffer);
       totalBytes += buffer.length;
       totalFaces += 1;

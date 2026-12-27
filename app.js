@@ -47,7 +47,7 @@
     lblToc: '章节跳转',
     lblSource: '底本与版权声明',
     sourceText:
-      '本页为「通鉴书房」试读样本，正文与胡三省音注均取自公有领域古籍（参照维基文库《资治通鉴（胡三省音注）》卷001），标点为本站试行版，不含任何现代出版社版权校勘记或专有评注。',
+      '本页为《资治通鉴》卷一（周纪一）全文。正文与胡三省音注均属公有领域古籍；本站仅取原文与旧注，未采用底本的现代译文或校勘记。标点、分段与繁简对应为试行整理版，尚待以古刻本影像复核。',
     lblFeedback: '试读反馈 / 关注更新',
     feedbackText:
       '「通鉴书房」正在持续校录与扩充卷次。正式上线后，可在此放置你的<strong>公众号 / 交流群 / 勘误入口</strong>，把首次访客留存下来。',
@@ -526,8 +526,9 @@
   }
 
   function getSourceText() {
-    const reference = DATA.sourceRef || DATA.id;
-    return `本页为「通鉴书房」试读样本，正文与胡三省音注均取自公有领域古籍（参照维基文库《资治通鉴（胡三省音注）》${reference}），标点为本站试行版，不含任何现代出版社版权校勘记或专有评注。`;
+    if (DATA.sourceNote && DATA.sourceNote.hans) return DATA.sourceNote.hans;
+    const coverage = DATA.coverage === 'full' ? '全文' : '节选样本';
+    return `本页为《资治通鉴》${DATA.juan.hans}（${DATA.ji.hans}）${coverage}。正文与胡三省音注均属公有领域古籍；本站仅取原文与旧注，未采用底本的现代译文或校勘记。标点、分段与繁简对应为试行整理版，尚待以古刻本影像复核。`;
   }
 
   function getVolumeHref(volume) {
