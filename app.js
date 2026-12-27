@@ -5,7 +5,21 @@
     Array.isArray(window.TONGJIAN_VOLUME_LIST) && window.TONGJIAN_VOLUME_LIST.length
       ? window.TONGJIAN_VOLUME_LIST
       : [window.TONGJIAN_VOL001].filter(Boolean);
-  let DATA = VOLUMES[0];
+  const pageVolumeId = document.documentElement.dataset.defaultVolume || VOLUMES[0].id;
+  let hashVolumeId = '';
+  try {
+    hashVolumeId = decodeURIComponent((window.location.hash || '').replace(/^#\/?/, ''));
+  } catch {
+    hashVolumeId = '';
+  }
+  if (hashVolumeId && hashVolumeId !== pageVolumeId) {
+    const hashVolume = VOLUMES.find((volume) => volume.id === hashVolumeId);
+    if (hashVolume) {
+      window.location.replace(new URL(getVolumeHref(hashVolume), document.baseURI).href);
+      return;
+    }
+  }
+  let DATA = VOLUMES.find((volume) => volume.id === pageVolumeId) || VOLUMES[0];
   const STORAGE_KEY = 'tongjian_reader_prefs_v1';
   const POSITIONS_KEY = 'tongjian_reader_positions_v1';
 
@@ -82,19 +96,11 @@
     }
   }
 
-  let hashVolumeId = '';
-  try {
-    hashVolumeId = decodeURIComponent((window.location.hash || '').replace(/^#\/?/, ''));
-  } catch {
-    hashVolumeId = '';
-  }
   const state = {
     ...loadPrefs(),
+    volumeId: pageVolumeId,
     quoteIndex: 0
   };
-  if (VOLUMES.some((volume) => volume.id === hashVolumeId)) {
-    state.volumeId = hashVolumeId;
-  }
   DATA = VOLUMES.find((volume) => volume.id === state.volumeId) || VOLUMES[0];
   state.volumeId = DATA.id;
 
@@ -139,6 +145,7 @@
     drawerHeading: document.getElementById('drawer-heading'),
     lblVolumes: document.getElementById('lbl-volumes'),
     volumeList: document.getElementById('volume-list'),
+    volumeStep: document.getElementById('volume-step'),
     lblToc: document.getElementById('lbl-toc'),
     tocList: document.getElementById('toc-list'),
     lblSource: document.getElementById('lbl-source'),
@@ -462,18 +469,57 @@
     return `本页为「通鉴书房」试读样本，正文与胡三省音注均取自公有领域古籍（参照维基文库《资治通鉴（胡三省音注）》${reference}），标点为本站试行版，不含任何现代出版社版权校勘记或专有评注。`;
   }
 
+  function getVolumeHref(volume) {
+    if (!volume) return '#';
+    if (volume.id === 'vol-001') {
+      return window.location.protocol === 'file:' ? 'index.html' : './';
+    }
+    const dir = `juan/${volume.id.replace(/^vol-/, '')}/`;
+    return window.location.protocol === 'file:' ? `${dir}index.html` : dir;
+  }
+
   function renderVolumeList() {
     if (!els.volumeList) return;
     els.volumeList.innerHTML = '';
     VOLUMES.forEach((volume) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'volume-btn' + (volume.id === DATA.id ? ' active' : '');
-      btn.textContent = `${volume.juan.hans} · ${volume.ji.hans}`;
-      if (volume.id === DATA.id) btn.setAttribute('aria-current', 'true');
-      btn.addEventListener('click', () => selectVolume(volume.id));
-      els.volumeList.appendChild(btn);
+      const active = volume.id === DATA.id;
+      const link = document.createElement('a');
+      link.className = 'volume-btn' + (active ? ' active' : '');
+      link.href = getVolumeHref(volume);
+      link.textContent = `${volume.juan.hans} · ${volume.ji.hans}`;
+      if (active) link.setAttribute('aria-current', 'page');
+      link.addEventListener('click', (event) => {
+        if (active) {
+          event.preventDefault();
+          closeDrawer();
+          return;
+        }
+        saveCurrentPosition();
+      });
+      els.volumeList.appendChild(link);
     });
+    if (els.volumeStep) {
+      els.volumeStep.innerHTML = '';
+      const index = VOLUMES.findIndex((volume) => volume.id === DATA.id);
+      const appendStep = (volume, label, title, alignRight = false) => {
+        const link = document.createElement('a');
+        link.className = 'volume-step-btn';
+        link.href = getVolumeHref(volume);
+        link.textContent = label;
+        link.title = title;
+        if (alignRight) link.style.marginLeft = 'auto';
+        link.addEventListener('click', saveCurrentPosition);
+        els.volumeStep.appendChild(link);
+      };
+      if (index > 0) {
+        const previous = VOLUMES[index - 1];
+        appendStep(previous, '‹ 上一卷', `${previous.juan.hans} · ${previous.ji.hans}`);
+      }
+      if (index < VOLUMES.length - 1) {
+        const next = VOLUMES[index + 1];
+        appendStep(next, '下一卷 ›', `${next.juan.hans} · ${next.ji.hans}`, true);
+      }
+    }
   }
 
   /**
@@ -703,34 +749,6 @@
     els.viewport.focus({ preventScroll: true });
   }
 
-  function selectVolume(id, options = {}) {
-    const next = VOLUMES.find((volume) => volume.id === id);
-    if (!next || next.id === DATA.id) return;
-    saveCurrentPosition();
-    clearTimeout(positionSaveTimer);
-    closeDrawer({ restoreFocus: false });
-    closeStylePanel();
-    hidePopover();
-    if (!els.quoteModal.hidden) closeQuoteModal({ restoreFocus: false });
-    state.volumeId = next.id;
-    DATA = next;
-    state.quoteIndex = 0;
-    savePrefs();
-    if (options.updateHash !== false) {
-      try {
-        window.history.replaceState(null, '', `#${DATA.id}`);
-      } catch {
-        window.location.hash = DATA.id;
-      }
-    }
-    applyUI();
-    renderVolumeList();
-    beginPositionTransition();
-    renderContent();
-    restoreAfterRender(getStoredPosition(DATA.id));
-    els.viewport.focus({ preventScroll: true });
-  }
-
   function handleHashChange() {
     let id = '';
     try {
@@ -738,9 +756,12 @@
     } catch {
       return;
     }
-    if (id && id !== DATA.id && VOLUMES.some((volume) => volume.id === id)) {
-      selectVolume(id, { updateHash: false });
-    }
+    if (!id || id === DATA.id) return;
+    const target = VOLUMES.find((volume) => volume.id === id);
+    if (!target) return;
+    saveCurrentPosition();
+    clearTimeout(positionSaveTimer);
+    window.location.replace(new URL(getVolumeHref(target), document.baseURI).href);
   }
 
   function showPopover(tag, rawText, glossText, options = {}) {
