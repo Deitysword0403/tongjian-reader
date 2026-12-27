@@ -2,3 +2,6 @@
 assets/raw/
 .DS_Store
 Thumbs.db
+
+# Local working inputs, scratch files and browser test caches
+/work/

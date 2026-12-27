@@ -1,10 +1,22 @@
 (() => {
   'use strict';
 
-  const VOLUMES =
-    Array.isArray(window.TONGJIAN_VOLUME_LIST) && window.TONGJIAN_VOLUME_LIST.length
-      ? window.TONGJIAN_VOLUME_LIST
-      : [window.TONGJIAN_VOL001].filter(Boolean);
+  // 轻量目录（卷次、章节、纪年元数据）随页面启动加载；各卷正文由 loadVolumeData 按当前卷注入，
+  // 搜索索引只在用户实际检索时才加载，因此首屏不会请求其它卷或全书索引。
+  const CATALOG =
+    window.TONGJIAN_CATALOG && Array.isArray(window.TONGJIAN_CATALOG.volumes)
+      ? window.TONGJIAN_CATALOG
+      : null;
+  // 兼容旧版“所有卷脚本预先加载”的页面结构；正常构建产物不依赖此分支。
+  const LEGACY_VOLUMES = Array.isArray(window.TONGJIAN_VOLUME_LIST)
+    ? window.TONGJIAN_VOLUME_LIST
+    : [];
+  const VOLUMES = CATALOG ? CATALOG.volumes : LEGACY_VOLUMES;
+  if (!VOLUMES.length) {
+    const content = document.getElementById('reader-content');
+    if (content) content.textContent = '站点目录数据缺失，请刷新页面重试。';
+    return;
+  }
   const pageVolumeId = document.documentElement.dataset.defaultVolume || VOLUMES[0].id;
   let hashVolumeId = '';
   try {
@@ -20,6 +32,137 @@
     }
   }
   let DATA = VOLUMES.find((volume) => volume.id === pageVolumeId) || VOLUMES[0];
+  let volumeLoaded = hasFullVolumeData(DATA);
+  let volumeLoadFailed = false;
+  if (!volumeLoaded) {
+    const preloaded = findLoadedVolume(DATA.id);
+    if (preloaded) {
+      DATA = preloaded;
+      volumeLoaded = true;
+    }
+  }
+
+  const ASSET_VERSION = detectAssetVersion();
+  const loadedVolumes = new Map();
+  const scriptLoads = new Map();
+
+  function detectAssetVersion() {
+    if (CATALOG && CATALOG.version) return String(CATALOG.version);
+    const script = document.querySelector('script[src*="app.js"]');
+    if (script && script.src) {
+      try {
+        return new URL(script.src).searchParams.get('v') || '';
+      } catch {
+        return '';
+      }
+    }
+    return '';
+  }
+
+  function withVersion(path) {
+    if (!ASSET_VERSION) return path;
+    return `${path}${path.includes('?') ? '&' : '?'}v=${encodeURIComponent(ASSET_VERSION)}`;
+  }
+
+  function getVolumeMeta(volumeId) {
+    return VOLUMES.find((volume) => volume.id === volumeId) || null;
+  }
+
+  function getSectionMeta(volumeOrId, sectionId) {
+    const volume = typeof volumeOrId === 'string' ? getVolumeMeta(volumeOrId) : volumeOrId;
+    if (!volume || !Array.isArray(volume.sections)) return null;
+    return volume.sections.find((section) => section.id === sectionId) || null;
+  }
+
+  function hasFullVolumeData(volume) {
+    return Boolean(
+      volume &&
+        Array.isArray(volume.sections) &&
+        volume.sections.some((section) => Array.isArray(section.blocks))
+    );
+  }
+
+  function findLoadedVolume(volumeId) {
+    const list = Array.isArray(window.TONGJIAN_VOLUME_LIST) ? window.TONGJIAN_VOLUME_LIST : [];
+    const loaded = list.find((volume) => volume && volume.id === volumeId);
+    if (loaded && hasFullVolumeData(loaded)) return loaded;
+    const number = String(volumeId || '').replace(/^vol-/, '');
+    const fallback = number ? window[`TONGJIAN_VOL${number}`] : null;
+    return fallback && fallback.id === volumeId && hasFullVolumeData(fallback) ? fallback : null;
+  }
+
+  function loadScript(url, key) {
+    if (scriptLoads.has(key)) return scriptLoads.get(key);
+    const promise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = url;
+      script.async = true;
+      script.dataset.lazyKey = key;
+      script.addEventListener('load', () => resolve(), { once: true });
+      script.addEventListener(
+        'error',
+        () => {
+          script.remove();
+          scriptLoads.delete(key);
+          reject(new Error(`无法载入 ${url}`));
+        },
+        { once: true }
+      );
+      document.head.appendChild(script);
+    });
+    scriptLoads.set(key, promise);
+    return promise;
+  }
+
+  function loadVolumeData(volumeId) {
+    if (loadedVolumes.has(volumeId)) return Promise.resolve(loadedVolumes.get(volumeId));
+    const preloaded = findLoadedVolume(volumeId);
+    if (preloaded) {
+      loadedVolumes.set(volumeId, preloaded);
+      return Promise.resolve(preloaded);
+    }
+    const meta = getVolumeMeta(volumeId);
+    const number = meta ? String(meta.id).replace(/^vol-/, '') : '';
+    if (!meta || !/^\d+$/.test(number)) {
+      return Promise.reject(new Error(`未知卷次：${volumeId}`));
+    }
+    const key = `volume:${volumeId}`;
+    return loadScript(withVersion(`data/vol${number}.js`), key)
+      .then(() => {
+        const loaded = findLoadedVolume(volumeId);
+        if (!loaded) throw new Error(`卷次数据格式无效：${volumeId}`);
+        loadedVolumes.set(volumeId, loaded);
+        return loaded;
+      })
+      .catch((error) => {
+        scriptLoads.delete(key);
+        throw error;
+      });
+  }
+
+  function buildYearsFromBlocks(section) {
+    const years = [];
+    (section.blocks || []).forEach((block, index) => {
+      if (block.type === 'year' && block.text) years.push({ index, text: block.text });
+    });
+    return years;
+  }
+
+  function getTocSections() {
+    if (volumeLoaded && Array.isArray(DATA.sections)) {
+      return DATA.sections.map((section) => ({
+        id: section.id,
+        label: section.label,
+        years: buildYearsFromBlocks(section)
+      }));
+    }
+    const meta = getVolumeMeta(DATA.id) || DATA;
+    return (meta.sections || []).map((section) => ({
+      id: section.id,
+      label: section.label,
+      years: (section.years || []).map((year) => ({ index: year.index, text: year.text }))
+    }));
+  }
   const STORAGE_KEY = 'tongjian_reader_prefs_v1';
   const POSITIONS_KEY = 'tongjian_reader_positions_v1';
   const ANNOTATIONS_KEY = 'tongjian_annotations_v1';
@@ -102,7 +245,6 @@
     volumeId: pageVolumeId,
     quoteIndex: 0
   };
-  DATA = VOLUMES.find((volume) => volume.id === state.volumeId) || VOLUMES[0];
   state.volumeId = DATA.id;
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -110,6 +252,8 @@
   let suppressPositionSave = false;
   let positionSaveTimer = 0;
   let searchIndex = null;
+  let searchIndexPromise = null;
+  let searchIndexStatus = 'idle';
   let annotations = [];
   let pendingSelection = null;
   let selectionTimer = 0;
@@ -321,6 +465,16 @@
   function renderContent() {
     hidePopover();
     els.content.innerHTML = '';
+    if (!volumeLoaded) {
+      const placeholder = document.createElement('p');
+      placeholder.className = 'v-meta reader-loading';
+      placeholder.setAttribute('role', 'status');
+      placeholder.textContent = volumeLoadFailed
+        ? '本卷正文载入失败，请确认网络后刷新重试。'
+        : '正在载入本卷正文…';
+      els.content.appendChild(placeholder);
+      return;
+    }
 
     DATA.sections.forEach((sec, secIdx) => {
       const anchor = document.createElement('span');
@@ -424,9 +578,14 @@
       }
     });
 
-    // 渲染目录（导航界面始终保持简体）
+    applyHighlights();
+  }
+
+  // 渲染目录（导航界面始终保持简体）。正文未载入时直接使用轻量目录的章节与纪年元数据。
+  function renderToc() {
+    if (!els.tocList) return;
     els.tocList.innerHTML = '';
-    DATA.sections.forEach((sec) => {
+    getTocSections().forEach((sec) => {
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -438,22 +597,18 @@
         jumpToElement(sec.id);
       });
       li.appendChild(btn);
-      const yearBlocks = [];
-      sec.blocks.forEach((block, blockIndex) => {
-        if (block.type === 'year') yearBlocks.push({ block, blockIndex });
-      });
-      if (yearBlocks.length) {
+      if (sec.years && sec.years.length) {
         const sublist = document.createElement('ul');
         sublist.className = 'toc-sublist';
-        yearBlocks.forEach(({ block, blockIndex }) => {
+        sec.years.forEach(({ index, text }) => {
           const subItem = document.createElement('li');
           const subButton = document.createElement('button');
           subButton.type = 'button';
           subButton.className = 'toc-sub-btn';
-          subButton.textContent = block.text.hans;
+          subButton.textContent = text.hans;
           subButton.addEventListener('click', () => {
             closeDrawer({ restoreFocus: false });
-            jumpToElement(`${sec.id}-b${blockIndex}`);
+            jumpToElement(`${sec.id}-b${index}`);
           });
           subItem.appendChild(subButton);
           sublist.appendChild(subItem);
@@ -462,8 +617,6 @@
       }
       els.tocList.appendChild(li);
     });
-
-    applyHighlights();
   }
 
   function applyUI() {
@@ -597,48 +750,86 @@
     return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
-  function buildSearchIndex() {
+  /**
+   * 把生成的独立检索索引（按卷/章节分组的数组，或旧版扁平数组）
+   * 还原成与原来的 buildSearchIndex() 完全一致的检索条目。
+   * 仅当用户聚焦/输入检索时才通过脚本注入加载 data/search-index.js。
+   */
+  function normalizeSearchEntries(raw) {
     const entries = [];
-    const push = (volume, section, type, textPair) => {
-      if (!textPair) return;
-      const hans = textPair.hans || '';
-      const hant = textPair.hant || hans;
-      if (!hans && !hant) return;
-      entries.push({
-        volumeId: volume.id,
-        sectionId: section.id,
-        type,
-        hans,
-        hant,
-        haystack: `${hans}\n${hant}`.toLowerCase()
+    if (Array.isArray(raw)) {
+      raw.forEach((entry) => {
+        if (!entry || typeof entry !== 'object') return;
+        const hans = entry.hans || '';
+        const hant = entry.hant || hans;
+        if (!hans && !hant) return;
+        entries.push({
+          volumeId: entry.volumeId,
+          sectionId: entry.sectionId,
+          type: entry.type || '正文',
+          hans,
+          hant
+        });
       });
-    };
-    VOLUMES.forEach((volume) => {
-      volume.sections.forEach((section) => {
-        push(volume, section, '标题', section.label);
-        section.blocks.forEach((block) => {
-          if (block.text) {
-            const type =
-              block.type === 'title' || block.type === 'subtitle'
-                ? '标题'
-                : block.type === 'king' || block.type === 'year'
-                  ? '纪年'
-                  : '正文';
-            push(volume, section, type, block.text);
-          }
-          if (block.gloss) push(volume, section, '辅读', block.gloss);
-          (block.segments || []).forEach((segment) => {
-            if (segment.type === 'hu') {
-              push(volume, section, '胡注', segment);
-              if (segment.gloss) push(volume, section, '辅读', segment.gloss);
-            } else {
-              push(volume, section, block.type === 'comment' ? '史论' : '正文', segment);
-            }
+    } else if (raw && raw.volumes && typeof raw.volumes === 'object') {
+      const types = Array.isArray(raw.types) ? raw.types : [];
+      Object.keys(raw.volumes).forEach((volumeId) => {
+        const sections = raw.volumes[volumeId] || {};
+        Object.keys(sections).forEach((sectionId) => {
+          (sections[sectionId] || []).forEach((item) => {
+            if (!Array.isArray(item)) return;
+            const hans = item[1] || '';
+            const hant = item[2] || hans;
+            if (!hans && !hant) return;
+            entries.push({
+              volumeId,
+              sectionId,
+              type: types[item[0]] || '正文',
+              hans,
+              hant
+            });
           });
         });
       });
-    });
-    return entries;
+    }
+    return entries.map((entry) => ({
+      ...entry,
+      haystack: `${entry.hans}\n${entry.hant}`.toLowerCase()
+    }));
+  }
+
+  function ensureSearchIndex() {
+    if (searchIndex) return Promise.resolve(searchIndex);
+    if (searchIndexPromise) return searchIndexPromise;
+    if (window.TONGJIAN_SEARCH_INDEX) {
+      searchIndex = normalizeSearchEntries(window.TONGJIAN_SEARCH_INDEX);
+      searchIndexStatus = 'ready';
+      return Promise.resolve(searchIndex);
+    }
+    searchIndexStatus = 'loading';
+    searchIndexPromise = loadScript(withVersion('data/search-index.js'), 'search-index')
+      .then(() => {
+        const entries = normalizeSearchEntries(window.TONGJIAN_SEARCH_INDEX);
+        if (!entries.length) throw new Error('检索索引为空');
+        searchIndex = entries;
+        searchIndexStatus = 'ready';
+        return entries;
+      })
+      .catch((error) => {
+        searchIndexStatus = 'error';
+        searchIndexPromise = null;
+        scriptLoads.delete('search-index');
+        throw error;
+      });
+    return searchIndexPromise;
+  }
+
+  function requestSearchIndex() {
+    if (searchIndex || searchIndexStatus === 'loading') return;
+    if (searchIndexStatus === 'error') searchIndexStatus = 'idle';
+    ensureSearchIndex()
+      .then(() => updateSearch())
+      .catch(() => updateSearch());
   }
 
   function makeSearchSnippet(entry, tokens) {
@@ -677,7 +868,17 @@
     els.searchResults.innerHTML = '';
     els.searchSummary.textContent = '';
     if (!query) return;
-    if (!searchIndex) searchIndex = buildSearchIndex();
+    if (!searchIndex) {
+      if (searchIndexStatus === 'error') {
+        els.searchSummary.textContent = '检索索引载入失败';
+        els.searchResults.innerHTML = '<div class="search-empty">请确认网络后重新点击搜索框重试。</div>';
+        return;
+      }
+      els.searchSummary.textContent = '正在载入检索索引…';
+      els.searchResults.innerHTML = '<div class="search-empty">正在载入全书检索索引，请稍候…</div>';
+      requestSearchIndex();
+      return;
+    }
     const tokens = query.toLowerCase().split(' ').filter(Boolean);
     const groups = new Map();
     let totalMatches = 0;
@@ -702,8 +903,8 @@
     els.searchSummary.textContent = `命中 ${groupList.length} 个章节 · ${totalMatches} 处`;
     const limit = 40;
     groupList.slice(0, limit).forEach((group) => {
-      const volume = VOLUMES.find((item) => item.id === group.volumeId);
-      const section = volume && volume.sections.find((item) => item.id === group.sectionId);
+      const volume = getVolumeMeta(group.volumeId);
+      const section = volume && getSectionMeta(volume, group.sectionId);
       if (!volume || !section) return;
       const link = document.createElement('a');
       link.className = 'search-result';
@@ -728,7 +929,7 @@
       });
       link.addEventListener('click', (event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-        if (volume.id === DATA.id) {
+        if (volume.id === DATA.id && volumeLoaded) {
           event.preventDefault();
           closeDrawer({ restoreFocus: false });
           jumpToElement(section.id);
@@ -900,8 +1101,8 @@
       return;
     }
     sorted.forEach((item) => {
-      const volume = VOLUMES.find((entry) => entry.id === item.volumeId);
-      const section = volume && volume.sections.find((entry) => entry.id === item.sectionId);
+      const volume = getVolumeMeta(item.volumeId);
+      const section = volume && getSectionMeta(volume, item.sectionId);
       if (!volume || !section) return;
       const row = document.createElement('div');
       row.className = 'note-item';
@@ -938,7 +1139,7 @@
       }
       link.addEventListener('click', (event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-        if (volume.id === DATA.id) {
+        if (volume.id === DATA.id && volumeLoaded) {
           event.preventDefault();
           closeDrawer({ restoreFocus: false });
           if (item.type === 'bookmark') {
@@ -1741,6 +1942,10 @@
   }
 
   function openQuoteModal() {
+    if (!volumeLoaded || !Array.isArray(DATA.quotes) || !DATA.quotes.length) {
+      showToast('正在载入本卷正文，请稍候…');
+      return;
+    }
     closeStylePanel();
     hidePopover();
     lastFocusBeforeQuote = document.activeElement;
@@ -1853,6 +2058,9 @@
 
   if (els.searchInput) {
     els.searchInput.addEventListener('input', updateSearch);
+    els.searchInput.addEventListener('focus', () => {
+      if (!searchIndex) requestSearchIndex();
+    });
   }
   if (els.searchClear) {
     els.searchClear.addEventListener('click', clearSearch);
@@ -1941,11 +2149,15 @@
     try {
       link.href = els.quoteCanvas.toDataURL('image/png');
     } catch {
-      // 本地 file:// 打开时浏览器禁止导出含本地图片的 Canvas，自动回退纯底色版保证可用
+      // 本地 file:// 打开时浏览器禁止导出含本地图片的 Canvas；重置画布清除污染后回退纯底色版
+      els.quoteCanvas.width = els.quoteCanvas.width;
       drawQuoteCard({ useImages: false });
       link.href = els.quoteCanvas.toDataURL('image/png');
       els.modalTip.textContent = '提示：本地直接双击打开时浏览器限制图片合成下载；部署上线后将自动包含宣纸与山水底画。';
-      requestAnimationFrame(() => drawQuoteCard({ useImages: true }));
+      requestAnimationFrame(() => {
+        els.quoteCanvas.width = els.quoteCanvas.width;
+        drawQuoteCard({ useImages: true });
+      });
     }
     link.click();
   });
@@ -2090,33 +2302,89 @@
     }
   });
 
-  // 初始化
+  function getHashSectionId() {
+    if (!hashVolumeId || !Array.isArray(DATA.sections)) return '';
+    const found = DATA.sections.some(
+      (section) =>
+        section.id === hashVolumeId ||
+        (Array.isArray(section.blocks) &&
+          section.blocks.some((_, index) => `${section.id}-b${index}` === hashVolumeId))
+    );
+    return found ? hashVolumeId : '';
+  }
+
+  function restoreInitialPosition() {
+    const hashSectionId = getHashSectionId();
+    if (hashSectionId) {
+      requestAnimationFrame(() => {
+        jumpToElement(hashSectionId, { closeOverlays: false, focus: false, behavior: 'auto' });
+        applyHighlights();
+        updateProgress();
+        requestAnimationFrame(() => {
+          suppressPositionSave = false;
+        });
+      });
+    } else {
+      restoreAfterRender(getStoredPosition(getVolumeId()));
+    }
+  }
+
+  /**
+   * 首次访问时页面资源可能在 Service Worker 接管前就已下载完成。
+   * 接管后把当前页面 HTML 与当前卷正文通过 SW 再取一次（若 SW 安装时已缓存则直接命中），
+   * 确保“访问过的卷”首次离线也能重载；不会访问其它卷、搜索索引或额外字体。
+   */
+  function warmVisitedAssets() {
+    if (!('serviceWorker' in navigator) || window.location.protocol === 'file:') return;
+    const run = () => {
+      if (!navigator.serviceWorker.controller) return;
+      try {
+        const pageUrl = new URL(window.location.pathname + window.location.search, window.location.origin).href;
+        fetch(pageUrl).catch(() => {});
+      } catch {
+        /* ignore malformed page URLs */
+      }
+      if (!volumeLoaded || !DATA || !/^vol-/.test(DATA.id)) return;
+      const number = DATA.id.replace(/^vol-/, '');
+      try {
+        const url = new URL(withVersion(`data/vol${number}.js`), document.baseURI).href;
+        fetch(url, { cache: 'force-cache' }).catch(() => {});
+      } catch {
+        /* ignore malformed base URLs */
+      }
+    };
+    navigator.serviceWorker.ready
+      .then(() => {
+        if (navigator.serviceWorker.controller) run();
+        else navigator.serviceWorker.addEventListener('controllerchange', run, { once: true });
+      })
+      .catch(() => {});
+  }
+
+  // 初始化：先渲染目录，再载入当前卷正文。
   registerServiceWorker();
   annotations = loadAnnotations();
   applyUI();
   renderVolumeList();
   renderAnnotations();
+  renderToc();
   renderContent();
   beginPositionTransition();
-  const hashSectionId =
-    hashVolumeId &&
-    DATA.sections.some(
-      (section) =>
-        section.id === hashVolumeId ||
-        section.blocks.some((_, index) => `${section.id}-b${index}` === hashVolumeId)
-    )
-      ? hashVolumeId
-      : '';
-  if (hashSectionId) {
-    requestAnimationFrame(() => {
-      jumpToElement(hashSectionId, { closeOverlays: false, focus: false, behavior: 'auto' });
-      applyHighlights();
-      updateProgress();
-      requestAnimationFrame(() => {
-        suppressPositionSave = false;
-      });
+  loadVolumeData(DATA.id)
+    .then((volume) => {
+      DATA = volume;
+      volumeLoaded = true;
+      volumeLoadFailed = false;
+      applyUI();
+      renderVolumeList();
+      renderToc();
+      renderContent();
+      restoreInitialPosition();
+      warmVisitedAssets();
+    })
+    .catch(() => {
+      volumeLoadFailed = true;
+      renderContent();
+      showToast('本卷正文载入失败，请确认网络后刷新重试');
     });
-  } else {
-    restoreAfterRender(getStoredPosition(getVolumeId()));
-  }
 })();
