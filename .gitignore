@@ -1,0 +1,4 @@
+# Raw unoptimized source images (kept locally for archiving)
+assets/raw/
+.DS_Store
+Thumbs.db
