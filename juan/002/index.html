@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <base href="../../" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=20261227-5" />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=20261227-6" />
   <title>通鉴书房 · 资治通鉴卷二·周纪二音注竖排双行夹注在线阅读</title>
   <meta name="description" content="通鉴书房专注仿古籍乌丝栏、朱丝栏竖排右起排版，原汁原味呈现《资治通鉴》卷二周纪二正文与胡三省双行夹注。支持繁简切换、胡注显隐、宣纸护眼与书摘卡片导出。" />
   <link rel="canonical" href="https://www.tongjianshufang.cn/juan/002/" />
@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=20261227-5" />
+  <link rel="stylesheet" href="styles.css?v=20261227-6" />
 </head>
 <body>
   <!-- 顶部克制工具栏（界面文字始终保持简体，不受正文繁简切换影响） -->
@@ -175,6 +175,19 @@
         <ul class="toc-list" id="toc-list"></ul>
       </section>
 
+      <section class="drawer-section notes-section" aria-labelledby="lbl-notes">
+        <div class="notes-head">
+          <div class="drawer-label" id="lbl-notes">我的笔记</div>
+          <button class="notes-add-btn" id="btn-add-bookmark" type="button">＋ 书签当前进度</button>
+        </div>
+        <div class="notes-tools">
+          <button class="notes-tool-btn" id="btn-export-notes" type="button">导出 JSON</button>
+          <label class="notes-tool-btn" for="notes-import-input">导入 JSON</label>
+          <input class="visually-hidden" id="notes-import-input" type="file" accept=".json,application/json" />
+        </div>
+        <div class="notes-list" id="notes-list"></div>
+      </section>
+
       <section class="drawer-section notice-box">
         <div class="drawer-label" id="lbl-source">底本与版权声明</div>
         <p id="source-text">
@@ -226,9 +239,36 @@
     </div>
   </div>
 
-  <script src="data/vol001.js?v=20261227-5"></script>
-  <script src="data/vol002.js?v=20261227-5"></script>
-  <script src="data/vol003.js?v=20261227-5"></script>
-  <script src="app.js?v=20261227-5"></script>
+  <!-- 选中文字后的浮动操作条 -->
+  <div class="selection-toolbar" id="selection-toolbar" role="toolbar" aria-label="选中文字操作" hidden>
+    <button class="selection-btn accent" id="btn-highlight" type="button">划线</button>
+    <button class="selection-btn" id="btn-annotate" type="button">写笔记</button>
+  </div>
+
+  <!-- 批注弹窗 -->
+  <div class="modal" id="note-modal" role="dialog" aria-modal="true" aria-labelledby="note-modal-title" hidden>
+    <div class="modal-card note-card">
+      <div class="modal-head">
+        <h2 id="note-modal-title">添加批注</h2>
+        <button class="icon-close" id="btn-close-note" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body note-modal-body">
+        <blockquote class="note-quote" id="note-quote"></blockquote>
+        <label class="visually-hidden" for="note-textarea">批注内容</label>
+        <textarea class="note-textarea" id="note-textarea" rows="4" placeholder="写下你的理解、疑问或出处…"></textarea>
+        <div class="modal-actions">
+          <button class="chip-btn accent-btn" id="btn-save-note" type="button">保存批注</button>
+          <span class="modal-tip">批注仅保存在当前浏览器，可在「我的笔记」导出或导入。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="reader-toast" id="reader-toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="data/vol001.js?v=20261227-6"></script>
+  <script src="data/vol002.js?v=20261227-6"></script>
+  <script src="data/vol003.js?v=20261227-6"></script>
+  <script src="app.js?v=20261227-6"></script>
 </body>
 </html>
