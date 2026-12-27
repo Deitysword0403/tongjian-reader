@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <base href="../../" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=20261227-4" />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=20261227-5" />
   <title>通鉴书房 · 资治通鉴卷三·周纪三音注竖排双行夹注在线阅读</title>
   <meta name="description" content="通鉴书房专注仿古籍乌丝栏、朱丝栏竖排右起排版，原汁原味呈现《资治通鉴》卷三周纪三正文与胡三省双行夹注。支持繁简切换、胡注显隐、宣纸护眼与书摘卡片导出。" />
   <link rel="canonical" href="https://www.tongjianshufang.cn/juan/003/" />
@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=20261227-4" />
+  <link rel="stylesheet" href="styles.css?v=20261227-5" />
 </head>
 <body>
   <!-- 顶部克制工具栏（界面文字始终保持简体，不受正文繁简切换影响） -->
@@ -160,7 +160,17 @@
         <div class="volume-step" id="volume-step" aria-label="上一卷与下一卷"></div>
       </section>
 
-      <section class="drawer-section">
+      <section class="drawer-section search-section" role="search">
+        <label class="drawer-label" id="lbl-search" for="search-input">全书检索</label>
+        <div class="search-box">
+          <input class="search-input" id="search-input" type="search" placeholder="搜人名、事件、原文或胡注…" autocomplete="off" enterkeyhint="search" />
+          <button class="search-clear" id="search-clear" type="button" aria-label="清除检索" hidden>×</button>
+        </div>
+        <div class="search-summary" id="search-summary" aria-live="polite"></div>
+        <div class="search-results" id="search-results"></div>
+      </section>
+
+      <section class="drawer-section" id="toc-section">
         <div class="drawer-label" id="lbl-toc">章节跳转</div>
         <ul class="toc-list" id="toc-list"></ul>
       </section>
@@ -216,9 +226,9 @@
     </div>
   </div>
 
-  <script src="data/vol001.js?v=20261227-4"></script>
-  <script src="data/vol002.js?v=20261227-4"></script>
-  <script src="data/vol003.js?v=20261227-4"></script>
-  <script src="app.js?v=20261227-4"></script>
+  <script src="data/vol001.js?v=20261227-5"></script>
+  <script src="data/vol002.js?v=20261227-5"></script>
+  <script src="data/vol003.js?v=20261227-5"></script>
+  <script src="app.js?v=20261227-5"></script>
 </body>
 </html>

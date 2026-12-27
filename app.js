@@ -108,6 +108,7 @@
   let stylePanelOpen = false;
   let suppressPositionSave = false;
   let positionSaveTimer = 0;
+  let searchIndex = null;
   let lastPopoverTrigger = null;
   let lastFocusBeforeDrawer = null;
   let lastFocusBeforeQuote = null;
@@ -146,6 +147,10 @@
     lblVolumes: document.getElementById('lbl-volumes'),
     volumeList: document.getElementById('volume-list'),
     volumeStep: document.getElementById('volume-step'),
+    searchInput: document.getElementById('search-input'),
+    searchClear: document.getElementById('search-clear'),
+    searchSummary: document.getElementById('search-summary'),
+    searchResults: document.getElementById('search-results'),
     lblToc: document.getElementById('lbl-toc'),
     tocList: document.getElementById('toc-list'),
     lblSource: document.getElementById('lbl-source'),
@@ -305,7 +310,7 @@
       anchor.id = sec.id;
       els.content.appendChild(anchor);
 
-      sec.blocks.forEach((block) => {
+      sec.blocks.forEach((block, blockIndex) => {
         if (block.type === 'title') {
           const h = document.createElement('h2');
           h.className = 'v-title';
@@ -334,6 +339,7 @@
         } else if (block.type === 'year') {
           const p = document.createElement('p');
           p.className = 'v-year';
+          p.id = `${sec.id}-b${blockIndex}`;
           p.textContent = block.text[state.script];
           els.content.appendChild(p);
         } else if (block.type === 'paragraph' || block.type === 'comment') {
@@ -395,11 +401,34 @@
       btn.type = 'button';
       btn.className = 'toc-item-btn';
       btn.textContent = sec.label.hans;
+      btn.dataset.sectionId = sec.id;
       btn.addEventListener('click', () => {
         closeDrawer({ restoreFocus: false });
-        jumpToSection(sec.id);
+        jumpToElement(sec.id);
       });
       li.appendChild(btn);
+      const yearBlocks = [];
+      sec.blocks.forEach((block, blockIndex) => {
+        if (block.type === 'year') yearBlocks.push({ block, blockIndex });
+      });
+      if (yearBlocks.length) {
+        const sublist = document.createElement('ul');
+        sublist.className = 'toc-sublist';
+        yearBlocks.forEach(({ block, blockIndex }) => {
+          const subItem = document.createElement('li');
+          const subButton = document.createElement('button');
+          subButton.type = 'button';
+          subButton.className = 'toc-sub-btn';
+          subButton.textContent = block.text.hans;
+          subButton.addEventListener('click', () => {
+            closeDrawer({ restoreFocus: false });
+            jumpToElement(`${sec.id}-b${blockIndex}`);
+          });
+          subItem.appendChild(subButton);
+          sublist.appendChild(subItem);
+        });
+        li.appendChild(sublist);
+      }
       els.tocList.appendChild(li);
     });
 
@@ -522,6 +551,175 @@
     }
   }
 
+  function escapeSearchHtml(text) {
+    return String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeSearchRegExp(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function buildSearchIndex() {
+    const entries = [];
+    const push = (volume, section, type, textPair) => {
+      if (!textPair) return;
+      const hans = textPair.hans || '';
+      const hant = textPair.hant || hans;
+      if (!hans && !hant) return;
+      entries.push({
+        volumeId: volume.id,
+        sectionId: section.id,
+        type,
+        hans,
+        hant,
+        haystack: `${hans}\n${hant}`.toLowerCase()
+      });
+    };
+    VOLUMES.forEach((volume) => {
+      volume.sections.forEach((section) => {
+        push(volume, section, '标题', section.label);
+        section.blocks.forEach((block) => {
+          if (block.text) {
+            const type =
+              block.type === 'title' || block.type === 'subtitle'
+                ? '标题'
+                : block.type === 'king' || block.type === 'year'
+                  ? '纪年'
+                  : '正文';
+            push(volume, section, type, block.text);
+          }
+          if (block.gloss) push(volume, section, '辅读', block.gloss);
+          (block.segments || []).forEach((segment) => {
+            if (segment.type === 'hu') {
+              push(volume, section, '胡注', segment);
+              if (segment.gloss) push(volume, section, '辅读', segment.gloss);
+            } else {
+              push(volume, section, block.type === 'comment' ? '史论' : '正文', segment);
+            }
+          });
+        });
+      });
+    });
+    return entries;
+  }
+
+  function makeSearchSnippet(entry, tokens) {
+    let source = state.script === 'hant' ? entry.hant : entry.hans;
+    const fallback = state.script === 'hant' ? entry.hans : entry.hant;
+    let matchedToken = tokens.find((token) => source.toLowerCase().includes(token));
+    if (!matchedToken) {
+      source = fallback;
+      matchedToken = tokens.find((token) => source.toLowerCase().includes(token));
+    }
+    if (!matchedToken) {
+      return escapeSearchHtml(source.slice(0, 72)) + (source.length > 72 ? '…' : '');
+    }
+    const index = source.toLowerCase().indexOf(matchedToken);
+    const start = Math.max(0, index - 26);
+    const end = Math.min(source.length, index + matchedToken.length + 42);
+    const snippet = `${start > 0 ? '…' : ''}${source.slice(start, end)}${end < source.length ? '…' : ''}`;
+    const pattern = tokens
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length)
+      .map(escapeSearchRegExp)
+      .join('|');
+    if (!pattern) return escapeSearchHtml(snippet);
+    const splitter = new RegExp(`(${pattern})`, 'gi');
+    return snippet
+      .split(splitter)
+      .map((part, i) => (i % 2 ? `<mark>${escapeSearchHtml(part)}</mark>` : escapeSearchHtml(part)))
+      .join('');
+  }
+
+  function updateSearch() {
+    if (!els.searchInput || !els.searchResults || !els.searchSummary) return;
+    const query = els.searchInput.value.trim().replace(/\s+/g, ' ');
+    if (els.searchClear) els.searchClear.hidden = !query;
+    els.drawer.classList.toggle('searching', Boolean(query));
+    els.searchResults.innerHTML = '';
+    els.searchSummary.textContent = '';
+    if (!query) return;
+    if (!searchIndex) searchIndex = buildSearchIndex();
+    const tokens = query.toLowerCase().split(' ').filter(Boolean);
+    const groups = new Map();
+    let totalMatches = 0;
+    for (const entry of searchIndex) {
+      if (!tokens.every((token) => entry.haystack.includes(token))) continue;
+      totalMatches += 1;
+      const key = `${entry.volumeId}::${entry.sectionId}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = { volumeId: entry.volumeId, sectionId: entry.sectionId, entries: [], count: 0 };
+        groups.set(key, group);
+      }
+      group.count += 1;
+      if (group.entries.length < 2) group.entries.push(entry);
+    }
+    const groupList = Array.from(groups.values());
+    if (!groupList.length) {
+      els.searchSummary.textContent = '没有找到匹配内容';
+      els.searchResults.innerHTML = '<div class="search-empty">换个关键词试试，例如「商鞅」「马陵」「胡服」。</div>';
+      return;
+    }
+    els.searchSummary.textContent = `命中 ${groupList.length} 个章节 · ${totalMatches} 处`;
+    const limit = 40;
+    groupList.slice(0, limit).forEach((group) => {
+      const volume = VOLUMES.find((item) => item.id === group.volumeId);
+      const section = volume && volume.sections.find((item) => item.id === group.sectionId);
+      if (!volume || !section) return;
+      const link = document.createElement('a');
+      link.className = 'search-result';
+      link.href = `${getVolumeHref(volume)}#${section.id}`;
+      const head = document.createElement('div');
+      head.className = 'search-result-head';
+      const title = document.createElement('span');
+      title.className = 'search-result-title';
+      title.textContent = `${volume.juan.hans} · ${section.label.hans}`;
+      const type = document.createElement('span');
+      type.className = 'search-result-type';
+      const primaryType = (group.entries.find((entry) => entry.type !== '标题') || group.entries[0]).type;
+      type.textContent = `${primaryType}${group.count > group.entries.length ? ` · ${group.count} 处` : ''}`;
+      head.appendChild(title);
+      head.appendChild(type);
+      link.appendChild(head);
+      group.entries.forEach((entry) => {
+        const snippet = document.createElement('p');
+        snippet.className = 'search-snippet';
+        snippet.innerHTML = makeSearchSnippet(entry, tokens);
+        link.appendChild(snippet);
+      });
+      link.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        if (volume.id === DATA.id) {
+          event.preventDefault();
+          closeDrawer({ restoreFocus: false });
+          jumpToElement(section.id);
+        } else {
+          saveCurrentPosition();
+        }
+      });
+      els.searchResults.appendChild(link);
+    });
+    if (groupList.length > limit) {
+      const note = document.createElement('div');
+      note.className = 'search-empty';
+      note.textContent = `仅显示前 ${limit} 个章节，请输入更具体的关键词。`;
+      els.searchResults.appendChild(note);
+    }
+  }
+
+  function clearSearch() {
+    if (!els.searchInput) return;
+    els.searchInput.value = '';
+    updateSearch();
+    els.searchInput.focus();
+  }
+
   /**
    * 豎排模式下，scroll container 自身為 writing-mode: vertical-rl，
    * 起始閱讀位置在最右側（scrollLeft = 0），向左翻葉 scrollLeft 遞減為負值。
@@ -562,6 +760,15 @@
     els.progressFill.style.width = `${Math.round(ratio * 100)}%`;
     els.pageIndicator.textContent = UI.folioTotal(cur, pages);
     els.bxPage.textContent = `${UI.folioPrefix}${toZhNum(cur)}`;
+    const position = captureReadingPosition();
+    if (position) {
+      els.tocList.querySelectorAll('.toc-item-btn').forEach((button) => {
+        const current = button.dataset.sectionId === position.sectionId;
+        button.classList.toggle('is-current', current);
+        if (current) button.setAttribute('aria-current', 'location');
+        else button.removeAttribute('aria-current');
+      });
+    }
   }
 
   function getReadingGeometry() {
@@ -735,18 +942,28 @@
     }
   }
 
-  function jumpToSection(id) {
-    closeDrawer({ restoreFocus: false });
-    closeStylePanel();
-    hidePopover();
-    const target = getScrollTargetForSection(id, 0);
-    if (!target) return;
-    els.viewport.scrollTo({
-      left: target.left,
-      top: target.top,
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+  function jumpToElement(id, options = {}) {
+    if (options.closeOverlays !== false) {
+      closeDrawer({ restoreFocus: false });
+      closeStylePanel();
+      hidePopover();
+    }
+    const target = document.getElementById(id);
+    if (!target) return false;
+    const geometry = getReadingGeometry();
+    if (!geometry.anchors.length) return false;
+    const rect = target.getBoundingClientRect();
+    const coordinate = geometry.vertical ? rect.right : rect.top;
+    const vp = els.viewport;
+    const left = geometry.vertical ? vp.scrollLeft + (coordinate - geometry.edge) : vp.scrollLeft;
+    const top = geometry.vertical ? vp.scrollTop : vp.scrollTop + (coordinate - geometry.edge);
+    vp.scrollTo({
+      left,
+      top,
+      behavior: options.behavior || (prefersReducedMotion() ? 'auto' : 'smooth')
     });
-    els.viewport.focus({ preventScroll: true });
+    if (options.focus !== false) vp.focus({ preventScroll: true });
+    return true;
   }
 
   function handleHashChange() {
@@ -815,7 +1032,8 @@
     els.btnToc.setAttribute('aria-expanded', 'true');
     els.backdrop.hidden = false;
     requestAnimationFrame(() => {
-      const firstItem = els.drawer.querySelector('.toc-item-btn');
+      const searching = els.searchInput && els.searchInput.value.trim();
+      const firstItem = searching ? els.searchInput : els.drawer.querySelector('.toc-item-btn');
       (firstItem || els.btnCloseDrawer).focus({ preventScroll: true });
     });
   }
@@ -1194,12 +1412,19 @@
 
   els.btnPrev.addEventListener('click', () => stepPage(-1));
   els.btnNext.addEventListener('click', () => stepPage(1));
-  els.btnToc.addEventListener('click', openDrawer);
+  els.btnToc.addEventListener('click', () => openDrawer());
   els.btnCloseDrawer.addEventListener('click', () => closeDrawer());
   els.backdrop.addEventListener('click', () => closeDrawer());
   els.btnClosePopover.addEventListener('click', () => hidePopover({ restoreFocus: true }));
   els.btnQuote.addEventListener('click', openQuoteModal);
   els.btnCloseQuote.addEventListener('click', () => closeQuoteModal());
+
+  if (els.searchInput) {
+    els.searchInput.addEventListener('input', updateSearch);
+  }
+  if (els.searchClear) {
+    els.searchClear.addEventListener('click', clearSearch);
+  }
 
   els.quoteModal.addEventListener('click', (e) => {
     if (e.target === els.quoteModal) closeQuoteModal();
@@ -1272,6 +1497,11 @@
       }
       if (!els.quoteModal.hidden) {
         closeQuoteModal();
+        return;
+      }
+      if (els.searchInput && document.activeElement === els.searchInput && els.searchInput.value) {
+        els.searchInput.value = '';
+        updateSearch();
         return;
       }
       if (els.drawer.classList.contains('open')) {
@@ -1350,5 +1580,19 @@
   renderVolumeList();
   renderContent();
   beginPositionTransition();
-  restoreAfterRender(getStoredPosition(getVolumeId()));
+  const hashSectionId =
+    hashVolumeId && DATA.sections.some((section) => section.id === hashVolumeId)
+      ? hashVolumeId
+      : '';
+  if (hashSectionId) {
+    requestAnimationFrame(() => {
+      jumpToElement(hashSectionId, { closeOverlays: false, focus: false, behavior: 'auto' });
+      updateProgress();
+      requestAnimationFrame(() => {
+        suppressPositionSave = false;
+      });
+    });
+  } else {
+    restoreAfterRender(getStoredPosition(getVolumeId()));
+  }
 })();
