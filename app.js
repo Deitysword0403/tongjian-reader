@@ -26,8 +26,8 @@
     bxJuan: '卷一 · 周纪一',
     prev: '‹ 上一叶',
     next: '下一叶 ›',
-    hintV: '竖排右起 · 滚轮／方向键翻叶 · 点击胡注看辅读 · 自动记位',
-    hintH: '横排现代模式 · 方向键／空格翻页 · 可随时切回「竖」· 自动记位',
+    hintV: '竖排右起 · 滚轮／方向键翻叶 · 点胡注看辅读 · 点左上「目录」开合 · 自动记位',
+    hintH: '横排现代模式 · 方向键／空格翻页 · 点左上「目录」开合 · 可切回「竖」· 自动记位',
     drawerHeading: '通鉴书房 · 卷一目录',
     lblToc: '章节跳转',
     lblSource: '底本与版权声明',
@@ -791,6 +791,7 @@
     els.drawer.classList.add('open');
     els.drawer.removeAttribute('inert');
     els.drawer.setAttribute('aria-hidden', 'false');
+    els.btnToc.setAttribute('aria-expanded', 'true');
     els.backdrop.hidden = false;
     requestAnimationFrame(() => {
       const firstItem = els.drawer.querySelector('.toc-item-btn');
@@ -803,11 +804,16 @@
     els.drawer.classList.remove('open');
     els.drawer.setAttribute('inert', '');
     els.drawer.setAttribute('aria-hidden', 'true');
+    els.btnToc.setAttribute('aria-expanded', 'false');
     els.backdrop.hidden = true;
     if (options.restoreFocus !== false && wasOpen) {
+      const previous = lastFocusBeforeDrawer;
       const target =
-        lastFocusBeforeDrawer && lastFocusBeforeDrawer.isConnected
-          ? lastFocusBeforeDrawer
+        previous &&
+        previous.isConnected &&
+        previous !== document.body &&
+        previous !== document.documentElement
+          ? previous
           : els.btnToc;
       target.focus({ preventScroll: true });
     }
