@@ -16,9 +16,11 @@ const families = [
   { name: 'Noto Serif SC', slug: 'noto-serif-sc' }
 ];
 const sourceFiles = [
-  'data/vol001.js',
-  'data/vol002.js',
-  'data/vol003.js',
+  ...fs
+    .readdirSync(path.join(root, 'data'))
+    .filter((name) => /^vol\d+\.js$/.test(name))
+    .sort()
+    .map((name) => path.join('data', name)),
   'index.html',
   'app.js',
   'manifest.webmanifest'
