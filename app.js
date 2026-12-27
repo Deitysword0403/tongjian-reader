@@ -15,22 +15,22 @@
     zhu: '朱墨',
     quote: '书摘',
     brandSeal: '鉴',
-    brandTitle: '资治通鉴',
-    brandSub: '卷一 · 周纪一 · 胡注试读',
+    brandTitle: '通鉴书房',
+    brandSub: '资治通鉴 · 卷一 · 周纪一',
     bxTitle: '资治通鉴',
     bxJuan: '卷一 · 周纪一',
     prev: '‹ 上一叶',
     next: '下一叶 ›',
     hintV: '竖排右起 · 滚轮／方向键翻叶 · 点击胡注看辅读',
     hintH: '横排现代模式 · 可随时切回「竖」体验古籍双行夹注',
-    drawerHeading: '卷一目录',
+    drawerHeading: '通鉴书房 · 卷一目录',
     lblToc: '章节跳转',
     lblSource: '底本与版权声明',
     sourceText:
-      '本页为 MVP 试读样本，正文与胡三省音注均取自公有领域古籍（参照维基文库《资治通鉴（胡三省音注）》卷001），标点为本站试行版，不含任何现代出版社版权校勘记或专有评注。',
+      '本页为「通鉴书房」试读样本，正文与胡三省音注均取自公有领域古籍（参照维基文库《资治通鉴（胡三省音注）》卷001），标点为本站试行版，不含任何现代出版社版权校勘记或专有评注。',
     lblFeedback: '试读反馈 / 关注更新',
     feedbackText:
-      '正式上线时，可在此放置你的<strong>公众号 / 交流群 / 勘误入口</strong>，把首次访客留存下来。',
+      '「通鉴书房」正在持续校录与扩充卷次。正式上线后，可在此放置你的<strong>公众号 / 交流群 / 勘误入口</strong>，把首次访客留存下来。',
     popoverTag: '胡三省音注',
     commentTag: '司马光史论',
     glossBadge: '今译参考 · 辅读',
@@ -677,7 +677,7 @@
     ctx.fillStyle = p.muted;
     ctx.font = `400 18px ${uiFont}`;
     ctx.textAlign = 'center';
-    ctx.fillText('资治通鉴音注 · 竖排双行夹注版', W / 2, H - 98);
+    ctx.fillText('通鉴书房 · 资治通鉴音注竖排版', W / 2, H - 98);
   }
 
   function renderQuotePicker() {
@@ -781,7 +781,7 @@
 
   els.btnDownloadQuote.addEventListener('click', () => {
     const link = document.createElement('a');
-    link.download = `tongjian-quote-${state.quoteIndex + 1}.png`;
+    link.download = `tongjianshufang-quote-${state.quoteIndex + 1}.png`;
     try {
       link.href = els.quoteCanvas.toDataURL('image/png');
     } catch {
