@@ -2,7 +2,8 @@
 
 这是一个零依赖、无需编译构建即可直接运行的**竖排胡注版《资治通鉴》在线阅读站**（品牌名：**通鉴书房**）。
 
-- 在线测试地址：`https://tongjian-reader.jordisail128.workers.dev`
+- 正式网址：`https://www.tongjianshufang.cn/`
+- 测试地址：`https://tongjian-reader.jordisail128.workers.dev`
 - GitHub 仓库：`https://github.com/Deitysword0403/tongjian-reader`
 
 ## 本地预览方法
@@ -23,8 +24,8 @@
 1. **[已完成] 本地搭出卷一竖排样板间**（`index.html` + `styles.css` + `app.js` + `data/vol001.js`）。
 2. **[已完成] 接入即梦美术素材并压缩优化**（宣纸底纹、胡桃木书案背景、米氏云山角饰与封面主视觉，共约 412 KB）。
 3. **[已完成] 推送 GitHub 并部署至 Cloudflare Workers 静态托管**，定名「**通鉴书房**」。
-4. **绑定域名 & 扩充内容**：注册正式域名（如 `tongjianshufang.com` / `.cn`）绑定上线，扩充卷一剧情与自由书摘，准备小红书／知乎首发。
-5. **接入收款与正式运营**：用第三方合规内容平台发兑换码收第一笔钱，跑通后再迁国内服务器、做 ICP 备案并申请个体户官方支付。
+4. **[已完成] 正式域名 `www.tongjianshufang.cn` 绑定上线**，配置 `sitemap.xml`、`robots.txt`、`canonical` 与完整社交分享封面图。
+5. **内容扩充 & 冷启动验证**：扩充卷一经典剧情与自由书摘，提交搜索收录并开启 Cloudflare Web Analytics，发小红书／知乎测反馈；跑通后接入兑换码收款，再视流量决定是否迁国内服务器做 ICP 备案。
 
 ## 文件结构
 
