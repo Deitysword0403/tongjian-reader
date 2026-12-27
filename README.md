@@ -8,11 +8,11 @@
 
 ## 本地预览方法
 
-直接双击打开 [`index.html`](index.html) 即可在浏览器预览（离线时自动回退系统宋体／明体；联网时自动加载免费可商用的思源宋体 Noto Serif TC/SC）。
+直接双击打开 [`index.html`](index.html) 即可在浏览器预览；字体使用站内自托管的思源宋体子集，不依赖外部字体服务，离线也可正常显示。
 
 ## 发布与缓存
 
-推送到 GitHub 的 `main` 分支后，Cloudflare 会自动部署到正式域名。每次修改 `styles.css`、`app.js`、`data/vol*.js` 或 `index.html` 后，请先运行 `node scripts/build-pages.mjs` 重新生成分卷页面与 `sitemap.xml`，并同步递增 [`index.html`](index.html) 中对应资源的 `?v=` 版本号，避免访客浏览器继续使用旧脚本或旧样式；`index.html` 中由 Cloudflare 自动注入的 Web Analytics 脚本属于平台行为。部署后可先用强制刷新（Ctrl+F5）确认新版本。
+推送到 GitHub 的 `main` 分支后，Cloudflare 会自动部署到正式域名。每次修改 `styles.css`、`app.js`、`data/vol*.js` 或 `index.html` 后，请递增 [`index.html`](index.html) 中对应资源的 `?v=` 版本号，然后运行 `node scripts/build-pages.mjs` 重新生成分卷页面、`sitemap.xml` 与 `sw.js`；如果新增了正文用字，再运行 `node scripts/build-fonts.mjs` 重新生成字体子集（需要联网，只在构建时使用）。`index.html` 中由 Cloudflare 自动注入的 Web Analytics 脚本属于平台行为。部署后可先用强制刷新（Ctrl+F5）确认新版本；Service Worker 会在下一次导航时更新离线缓存。
 
 ## 当前已实现功能
 
@@ -27,6 +27,8 @@
 - **固定 4 档字号**：支持 `小 (24px) / 中 (28px，默认) / 大 (32px) / 特 (38px)` 手动切换，栏线与双行夹注比例按档位精准对齐。
 - **古籍版式与纸色**：支持**乌丝栏 / 朱丝栏 / 素笺**、**宣纸 / 牙白 / 松烟**与**朱墨重点**。
 - **移动端与无障碍**：窄屏自动收起版式与字号设置，品牌只留印章以让出阅读空间；注释在手机端改为底部浮层，目录、书摘弹窗与注释浮卡均支持键盘焦点管理。
+- **PWA 离线阅读**：提供 `manifest.webmanifest` 与 Service Worker，可安装到桌面／主屏幕；首次成功访问后，三卷内容、脚本、样式、图片与字体均会缓存，断网仍可打开首页和分卷页面。
+- **字体本地化**：自托管按站内实际用字裁剪的 Noto Serif TC／SC 子集（400／700 两档，约 3 MB），不再请求 Google Fonts，避免境外字体服务加载缓慢。
 - **竖排书摘海报导出**：一键生成可下载的高清 PNG 竖排卡片，方便发小红书／朋友圈测试需求。
 
 > 划线高亮使用浏览器的 CSS Custom Highlight API（Chrome／Edge 等现代浏览器支持）；不支持该 API 的浏览器仍可保存、查看和导出划线、批注与书签，只是正文中不会绘制高亮底色。
@@ -43,17 +45,20 @@
 
 - `index.html` — 页面框架与 SEO / Open Graph 标签
 - `styles.css` — 竖排双行夹注、乌丝栏／朱丝栏、宣纸与响应式样式
-- `app.js` — 多卷加载与切换、全书检索、夹注切分、阅读位置记忆、翻叶进度、键盘导航、仅正文繁简切换、书摘 Canvas 导出
-- `scripts/build-pages.mjs` — 零依赖静态页面生成脚本：根据各卷数据生成独立入口页并更新 `sitemap.xml`
+- `app.js` — 多卷加载与切换、全书检索、书签批注、夹注切分、阅读位置记忆、翻叶进度、键盘导航、仅正文繁简切换、书摘 Canvas 导出
+- `scripts/build-pages.mjs` — 零依赖静态页面生成脚本：根据各卷数据生成独立入口页，并更新 `sitemap.xml` 与 `sw.js`
+- `scripts/build-fonts.mjs` — 构建时运行的字体子集生成脚本（从 Google Fonts 拉取当前用字子集并自托管）
 - `juan/002/index.html`、`juan/003/index.html` — 卷二、卷三的独立 SEO 入口页（由脚本生成）
+- `manifest.webmanifest`、`sw.js` — PWA 安装清单与离线缓存 Service Worker
 - `data/vol001.js` — 结构化卷一数据（原文 / 胡注 / 辅读分离存储，便于后续扩展全卷）
 - `data/vol002.js` — 卷二《周纪二》节选：卫鞅入秦、徙木立信、齐威王之宝、围魏救赵、马陵之战、商君之死、孟子见梁惠王、苏秦合纵、孟尝君养士等
 - `data/vol003.js` — 卷三《周纪三》节选：孟子见魏襄王、张仪欺楚、燕昭王招贤、赵武灵王胡服骑射、楚怀王入秦、孟尝君鸡鸣狗盗
-- `assets/` — 美术素材与站点图标（宣纸底纹、书案背景、山水角饰、`favicon.svg`）
+- `assets/` — 美术素材与站点图标（宣纸底纹、书案背景、山水角饰、`favicon.svg`、`icon-192.png`、`icon-512.png`）
+- `assets/fonts/` — 自托管 Noto Serif TC／SC 子集、`fonts.css` 与 OFL 授权文本
 - `robots.txt` — 搜索引擎抓取配置
 
 ## 版权与合规说明
 
 - 本项目收录之《资治通鉴》正文与胡三省音注均属**公有领域古籍**。
 - 标点、分段、繁简对应与白话辅读为试行版，**严禁直接搬运现代出版社点校本（如中华书局版）之标点、校勘记或专有评注**；正式发布前请覆校公版古刻本底本。卷二、卷三为节选样本，省略处已在正文中标明。
-- 字体默认选用可免费商用的思源宋体（Google Fonts Noto Serif TC/SC）。
+- 字体使用可免费商用的思源宋体 Noto Serif TC／SC 子集（SIL Open Font License 1.1），授权文本见 `assets/fonts/OFL.txt`。

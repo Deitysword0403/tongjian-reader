@@ -788,6 +788,19 @@
     }, 2400);
   }
 
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator) || window.location.protocol === 'file:') return;
+    const register = () => {
+      navigator.serviceWorker
+        .register(new URL('sw.js', document.baseURI).href)
+        .catch(() => {
+          /* offline cache is optional; reading still works online */
+        });
+    };
+    if (document.readyState === 'complete') register();
+    else window.addEventListener('load', register, { once: true });
+  }
+
   function getVisibleTextNodes(block) {
     const nodes = [];
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
@@ -2077,6 +2090,7 @@
   });
 
   // 初始化
+  registerServiceWorker();
   annotations = loadAnnotations();
   applyUI();
   renderVolumeList();

@@ -1,0 +1,25 @@
+{
+  "name": "通鉴书房 · 资治通鉴音注",
+  "short_name": "通鉴书房",
+  "description": "仿古籍竖排右起、胡三省双行夹注的《资治通鉴》在线阅读器",
+  "lang": "zh-Hans",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e8dfd0",
+  "theme_color": "#9e2a1e",
+  "icons": [
+    {
+      "src": "/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
