@@ -1,8 +1,13 @@
 (() => {
   'use strict';
 
-  const DATA = window.TONGJIAN_VOL001;
+  const VOLUMES =
+    Array.isArray(window.TONGJIAN_VOLUME_LIST) && window.TONGJIAN_VOLUME_LIST.length
+      ? window.TONGJIAN_VOLUME_LIST
+      : [window.TONGJIAN_VOL001].filter(Boolean);
+  let DATA = VOLUMES[0];
   const STORAGE_KEY = 'tongjian_reader_prefs_v1';
+  const POSITIONS_KEY = 'tongjian_reader_positions_v1';
 
   const FRAMES = ['wusi', 'zhusi', 'plain'];
   const THEMES = ['xuan', 'ivory', 'ink'];
@@ -21,8 +26,8 @@
     bxJuan: '卷一 · 周纪一',
     prev: '‹ 上一叶',
     next: '下一叶 ›',
-    hintV: '竖排右起 · 滚轮／方向键翻叶 · 点击胡注看辅读',
-    hintH: '横排现代模式 · 可随时切回「竖」体验古籍双行夹注',
+    hintV: '竖排右起 · 滚轮／方向键翻叶 · 点击胡注看辅读 · 自动记位',
+    hintH: '横排现代模式 · 方向键／空格翻页 · 可随时切回「竖」· 自动记位',
     drawerHeading: '通鉴书房 · 卷一目录',
     lblToc: '章节跳转',
     lblSource: '底本与版权声明',
@@ -66,7 +71,8 @@
       frame: 'wusi',
       theme: 'xuan',
       zhu: true,
-      size: 'md'
+      size: 'md',
+      volumeId: VOLUMES[0].id
     };
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
@@ -76,10 +82,33 @@
     }
   }
 
+  let hashVolumeId = '';
+  try {
+    hashVolumeId = decodeURIComponent((window.location.hash || '').replace(/^#\/?/, ''));
+  } catch {
+    hashVolumeId = '';
+  }
   const state = {
     ...loadPrefs(),
     quoteIndex: 0
   };
+  if (VOLUMES.some((volume) => volume.id === hashVolumeId)) {
+    state.volumeId = hashVolumeId;
+  }
+  DATA = VOLUMES.find((volume) => volume.id === state.volumeId) || VOLUMES[0];
+  state.volumeId = DATA.id;
+
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let stylePanelOpen = false;
+  let suppressPositionSave = false;
+  let positionSaveTimer = 0;
+  let lastPopoverTrigger = null;
+  let lastFocusBeforeDrawer = null;
+  let lastFocusBeforeQuote = null;
+
+  function prefersReducedMotion() {
+    return motionQuery.matches;
+  }
 
   const els = {
     root: document.documentElement,
@@ -99,6 +128,8 @@
     btnFrame: document.getElementById('btn-frame'),
     btnTheme: document.getElementById('btn-theme'),
     btnZhu: document.getElementById('btn-zhu'),
+    btnStyle: document.getElementById('btn-style'),
+    stylePanel: document.getElementById('style-panel'),
     btnQuote: document.getElementById('btn-quote'),
     btnPrev: document.getElementById('btn-prev'),
     btnNext: document.getElementById('btn-next'),
@@ -106,6 +137,8 @@
     drawer: document.getElementById('drawer'),
     btnCloseDrawer: document.getElementById('btn-close-drawer'),
     drawerHeading: document.getElementById('drawer-heading'),
+    lblVolumes: document.getElementById('lbl-volumes'),
+    volumeList: document.getElementById('volume-list'),
     lblToc: document.getElementById('lbl-toc'),
     tocList: document.getElementById('toc-list'),
     lblSource: document.getElementById('lbl-source'),
@@ -139,7 +172,8 @@
           frame: state.frame,
           theme: state.theme,
           zhu: state.zhu,
-          size: state.size
+          size: state.size,
+          volumeId: state.volumeId
         })
       );
     } catch {
@@ -185,13 +219,15 @@
     // 仅原注内容跟随繁简切换；今译辅读始终保持简体
     const rawText = seg[state.script];
     const glossText = seg.gloss ? seg.gloss.hans : '';
+    const noteLabel = `${UI.popoverTag}：${rawText.slice(0, 28)}${rawText.length > 28 ? '…' : ''}`;
 
     // 双行夹注实体
     const noteEl = document.createElement('span');
     noteEl.className = 'hu-note';
     noteEl.setAttribute('role', 'button');
     noteEl.setAttribute('tabindex', '0');
-    noteEl.setAttribute('aria-label', UI.popoverTag);
+    noteEl.setAttribute('aria-label', noteLabel);
+    noteEl.setAttribute('aria-haspopup', 'dialog');
 
     if (state.mode === 'vertical') {
       // 随固定字号档位调整每组双行小列的字数，让折列匀称
@@ -222,16 +258,17 @@
       noteEl.textContent = rawText;
     }
 
-    const openNote = (ev) => {
+    const openNote = (ev, trigger) => {
       ev.stopPropagation();
-      showPopover(UI.popoverTag, rawText, glossText);
+      const fromKeyboard = ev.type === 'keydown' || ev.detail === 0;
+      showPopover(UI.popoverTag, rawText, glossText, { trigger, focus: fromKeyboard });
     };
 
-    noteEl.addEventListener('click', openNote);
+    noteEl.addEventListener('click', (e) => openNote(e, noteEl));
     noteEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        openNote(e);
+        openNote(e, noteEl);
       }
     });
 
@@ -243,13 +280,16 @@
     badge.className = 'hu-badge';
     badge.textContent = UI.noteBadge;
     badge.title = UI.popoverTag;
-    badge.addEventListener('click', openNote);
+    badge.setAttribute('aria-label', noteLabel);
+    badge.setAttribute('aria-haspopup', 'dialog');
+    badge.addEventListener('click', (e) => openNote(e, badge));
     frag.appendChild(badge);
 
     return frag;
   }
 
   function renderContent() {
+    hidePopover();
     els.content.innerHTML = '';
 
     DATA.sections.forEach((sec, secIdx) => {
@@ -303,10 +343,24 @@
               if (block.gloss) {
                 span.style.cursor = 'pointer';
                 span.title = UI.glossBadge;
-                span.addEventListener('click', (ev) => {
+                span.setAttribute('role', 'button');
+                span.setAttribute('tabindex', '0');
+                span.setAttribute('aria-haspopup', 'dialog');
+                const openComment = (ev) => {
                   ev.stopPropagation();
                   const full = block.segments.map((s) => s[state.script]).join('');
-                  showPopover(UI.commentTag, full, block.gloss.hans);
+                  const fromKeyboard = ev.type === 'keydown' || ev.detail === 0;
+                  showPopover(UI.commentTag, full, block.gloss.hans, {
+                    trigger: span,
+                    focus: fromKeyboard
+                  });
+                };
+                span.addEventListener('click', openComment);
+                span.addEventListener('keydown', (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openComment(e);
+                  }
                 });
               }
               p.appendChild(span);
@@ -335,17 +389,13 @@
       btn.className = 'toc-item-btn';
       btn.textContent = sec.label.hans;
       btn.addEventListener('click', () => {
-        closeDrawer();
+        closeDrawer({ restoreFocus: false });
         jumpToSection(sec.id);
       });
       li.appendChild(btn);
       els.tocList.appendChild(li);
     });
 
-    requestAnimationFrame(() => {
-      resetScrollStart();
-      updateProgress();
-    });
   }
 
   function applyUI() {
@@ -369,11 +419,13 @@
       b.classList.toggle('active', b.dataset.setSize === state.size);
     });
 
+    const juan = DATA.juan.hans;
+    const ji = DATA.ji.hans;
     els.brandSeal.textContent = UI.brandSeal;
     els.brandTitle.textContent = UI.brandTitle;
-    els.brandSub.textContent = UI.brandSub;
-    els.bxTitle.textContent = UI.bxTitle;
-    els.bxJuan.textContent = UI.bxJuan;
+    els.brandSub.textContent = `资治通鉴 · ${juan} · ${ji}`;
+    els.bxTitle.textContent = DATA.title.hans || UI.bxTitle;
+    els.bxJuan.textContent = `${juan} · ${ji}`;
     els.btnNotes.textContent = UI.notes[state.notes];
     els.btnNotes.classList.toggle('is-active', state.notes !== 'hidden');
     els.btnFrame.textContent = UI.frame[state.frame];
@@ -384,16 +436,44 @@
     els.btnPrev.textContent = UI.prev;
     els.btnNext.textContent = UI.next;
     els.navHint.textContent = state.mode === 'vertical' ? UI.hintV : UI.hintH;
-    els.drawerHeading.textContent = UI.drawerHeading;
+    els.drawerHeading.textContent = `${UI.brandTitle} · ${juan}目录`;
+    if (els.lblVolumes) els.lblVolumes.textContent = '卷次';
     els.lblToc.textContent = UI.lblToc;
     els.lblSource.textContent = UI.lblSource;
-    els.sourceText.textContent = UI.sourceText;
+    els.sourceText.textContent = getSourceText();
     els.lblFeedback.textContent = UI.lblFeedback;
     els.feedbackText.innerHTML = UI.feedbackText;
     els.glossBadge.textContent = UI.glossBadge;
     els.quoteModalTitle.textContent = UI.quoteModalTitle;
     els.btnDownloadQuote.textContent = UI.downloadQuote;
     els.modalTip.textContent = UI.modalTip;
+    document.title = `${UI.brandTitle} · 资治通鉴${juan}·${ji}音注竖排双行夹注在线阅读`;
+    const description = document.querySelector('meta[name="description"]');
+    if (description) {
+      description.setAttribute(
+        'content',
+        `通鉴书房专注仿古籍乌丝栏、朱丝栏竖排右起排版，原汁原味呈现《资治通鉴》${juan}${ji}正文与胡三省双行夹注。支持繁简切换、胡注显隐、宣纸护眼与书摘卡片导出。`
+      );
+    }
+  }
+
+  function getSourceText() {
+    const reference = DATA.sourceRef || DATA.id;
+    return `本页为「通鉴书房」试读样本，正文与胡三省音注均取自公有领域古籍（参照维基文库《资治通鉴（胡三省音注）》${reference}），标点为本站试行版，不含任何现代出版社版权校勘记或专有评注。`;
+  }
+
+  function renderVolumeList() {
+    if (!els.volumeList) return;
+    els.volumeList.innerHTML = '';
+    VOLUMES.forEach((volume) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'volume-btn' + (volume.id === DATA.id ? ' active' : '');
+      btn.textContent = `${volume.juan.hans} · ${volume.ji.hans}`;
+      if (volume.id === DATA.id) btn.setAttribute('aria-current', 'true');
+      btn.addEventListener('click', () => selectVolume(volume.id));
+      els.volumeList.appendChild(btn);
+    });
   }
 
   /**
@@ -401,10 +481,16 @@
    * 起始閱讀位置在最右側（scrollLeft = 0），向左翻葉 scrollLeft 遞減為負值。
    * 橫排模式則在最頂部（scrollTop = 0）。
    */
-  function resetScrollStart() {
+  function setScrollInstant(left, top) {
     const vp = els.viewport;
-    vp.scrollLeft = 0;
-    vp.scrollTop = 0;
+    const previous = vp.style.scrollBehavior;
+    vp.style.scrollBehavior = 'auto';
+    vp.scrollTo({ left, top, behavior: 'auto' });
+    vp.style.scrollBehavior = previous;
+  }
+
+  function resetScrollStart() {
+    setScrollInstant(0, 0);
   }
 
   function getProgressMetrics() {
@@ -432,25 +518,233 @@
     els.bxPage.textContent = `${UI.folioPrefix}${toZhNum(cur)}`;
   }
 
+  function getReadingGeometry() {
+    const vp = els.viewport;
+    const vpRect = vp.getBoundingClientRect();
+    const vpStyle = getComputedStyle(vp);
+    const vertical = state.mode === 'vertical';
+    const anchors = Array.from(els.content.querySelectorAll('.sec-anchor'));
+    const coords = anchors.map((anchor) => {
+      const rect = anchor.getBoundingClientRect();
+      return vertical ? rect.right : rect.top;
+    });
+    const edge = vertical
+      ? vpRect.right - (parseFloat(vpStyle.paddingRight) || 0)
+      : vpRect.top + (parseFloat(vpStyle.paddingTop) || 0);
+    const contentRect = els.content.getBoundingClientRect();
+    const contentStyle = getComputedStyle(els.content);
+    const end = vertical
+      ? contentRect.left + (parseFloat(contentStyle.paddingLeft) || 0)
+      : contentRect.bottom - (parseFloat(contentStyle.paddingBottom) || 0);
+    return { vertical, anchors, coords, edge, end, vp };
+  }
+
+  function getSectionExtent(geometry, index) {
+    const start = geometry.coords[index];
+    const next =
+      index + 1 < geometry.anchors.length ? geometry.coords[index + 1] : geometry.end;
+    return geometry.vertical ? start - next : next - start;
+  }
+
+  /**
+   * 以「当前位于视野起始边的章节 + 章节内进度」记录阅读位置。
+   * 这样切换字号、繁简、横竖排或刷新后，都能回到同一段文字附近。
+   */
+  function captureReadingPosition() {
+    const geometry = getReadingGeometry();
+    if (!geometry.anchors.length) return null;
+    const { vertical, coords, edge } = geometry;
+    let index = 0;
+    for (let i = 0; i < coords.length; i++) {
+      const started = vertical ? coords[i] >= edge - 1 : coords[i] <= edge + 1;
+      if (!started) break;
+      index = i;
+    }
+    const extent = getSectionExtent(geometry, index);
+    const passed = vertical ? coords[index] - edge : edge - coords[index];
+    const progress = extent > 4 ? Math.max(0, Math.min(1, passed / extent)) : 0;
+    return {
+      sectionId: geometry.anchors[index].id,
+      progress: Math.round(progress * 1000) / 1000
+    };
+  }
+
+  function getScrollTargetForSection(sectionId, progress = 0) {
+    const geometry = getReadingGeometry();
+    const index = geometry.anchors.findIndex((anchor) => anchor.id === sectionId);
+    if (index < 0) return null;
+    const start = geometry.coords[index];
+    const extent = getSectionExtent(geometry, index);
+    const amount = Math.max(0, Math.min(1, Number(progress) || 0));
+    const { vp, vertical, edge } = geometry;
+    if (vertical) {
+      return {
+        left: vp.scrollLeft + (start - edge) - amount * extent,
+        top: vp.scrollTop
+      };
+    }
+    return {
+      left: vp.scrollLeft,
+      top: vp.scrollTop + (start - edge) + amount * extent
+    };
+  }
+
+  function restoreReadingPosition(position) {
+    if (!position || !position.sectionId) return false;
+    const target = getScrollTargetForSection(position.sectionId, position.progress);
+    if (!target) return false;
+    setScrollInstant(target.left, target.top);
+    return true;
+  }
+
+  function getVolumeId() {
+    return (DATA && DATA.id) || 'unknown-volume';
+  }
+
+  function readStoredPositions() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(POSITIONS_KEY) || '{}');
+      return raw && typeof raw === 'object' ? raw : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function getStoredPosition(volumeId) {
+    const stored = readStoredPositions()[volumeId];
+    return stored && typeof stored.sectionId === 'string' ? stored : null;
+  }
+
+  function saveCurrentPosition() {
+    if (suppressPositionSave) return;
+    const position = captureReadingPosition();
+    if (!position) return;
+    try {
+      const all = readStoredPositions();
+      all[getVolumeId()] = position;
+      localStorage.setItem(POSITIONS_KEY, JSON.stringify(all));
+    } catch {
+      /* ignore storage failure */
+    }
+  }
+
+  function schedulePositionSave() {
+    if (suppressPositionSave) return;
+    clearTimeout(positionSaveTimer);
+    positionSaveTimer = window.setTimeout(saveCurrentPosition, 160);
+  }
+
+  function restoreAfterRender(position) {
+    requestAnimationFrame(() => {
+      if (!restoreReadingPosition(position)) resetScrollStart();
+      updateProgress();
+      requestAnimationFrame(() => {
+        suppressPositionSave = false;
+      });
+    });
+  }
+
+  function beginPositionTransition() {
+    suppressPositionSave = true;
+    clearTimeout(positionSaveTimer);
+  }
+
   function stepPage(direction) {
     // direction: +1 下一葉（往左/往下），-1 上一葉（往右/往上）
+    hidePopover();
+    closeStylePanel();
     const vp = els.viewport;
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
     if (state.mode === 'vertical') {
       const step = Math.max(260, Math.floor(vp.clientWidth * 0.85));
-      vp.scrollBy({ left: -direction * step, behavior: 'smooth' });
+      vp.scrollBy({ left: -direction * step, behavior });
     } else {
       const step = Math.max(260, Math.floor(vp.clientHeight * 0.82));
-      vp.scrollBy({ top: direction * step, behavior: 'smooth' });
+      vp.scrollBy({ top: direction * step, behavior });
+    }
+  }
+
+  function scrollToDocumentEdge(which) {
+    hidePopover();
+    closeStylePanel();
+    const vp = els.viewport;
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    if (which === 'start') {
+      vp.scrollTo({ left: 0, top: 0, behavior });
+      return;
+    }
+    if (state.mode === 'vertical') {
+      const max = Math.max(0, vp.scrollWidth - vp.clientWidth);
+      vp.scrollTo({
+        left: vp.scrollLeft <= 0 ? -max : max,
+        top: vp.scrollTop,
+        behavior
+      });
+    } else {
+      vp.scrollTo({
+        left: vp.scrollLeft,
+        top: Math.max(0, vp.scrollHeight - vp.clientHeight),
+        behavior
+      });
     }
   }
 
   function jumpToSection(id) {
-    const target = document.getElementById(id);
+    closeDrawer({ restoreFocus: false });
+    closeStylePanel();
+    hidePopover();
+    const target = getScrollTargetForSection(id, 0);
     if (!target) return;
-    target.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'start' });
+    els.viewport.scrollTo({
+      left: target.left,
+      top: target.top,
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+    });
+    els.viewport.focus({ preventScroll: true });
   }
 
-  function showPopover(tag, rawText, glossText) {
+  function selectVolume(id, options = {}) {
+    const next = VOLUMES.find((volume) => volume.id === id);
+    if (!next || next.id === DATA.id) return;
+    saveCurrentPosition();
+    clearTimeout(positionSaveTimer);
+    closeDrawer({ restoreFocus: false });
+    closeStylePanel();
+    hidePopover();
+    if (!els.quoteModal.hidden) closeQuoteModal({ restoreFocus: false });
+    state.volumeId = next.id;
+    DATA = next;
+    state.quoteIndex = 0;
+    savePrefs();
+    if (options.updateHash !== false) {
+      try {
+        window.history.replaceState(null, '', `#${DATA.id}`);
+      } catch {
+        window.location.hash = DATA.id;
+      }
+    }
+    applyUI();
+    renderVolumeList();
+    beginPositionTransition();
+    renderContent();
+    restoreAfterRender(getStoredPosition(DATA.id));
+    els.viewport.focus({ preventScroll: true });
+  }
+
+  function handleHashChange() {
+    let id = '';
+    try {
+      id = decodeURIComponent((window.location.hash || '').replace(/^#\/?/, ''));
+    } catch {
+      return;
+    }
+    if (id && id !== DATA.id && VOLUMES.some((volume) => volume.id === id)) {
+      selectVolume(id, { updateHash: false });
+    }
+  }
+
+  function showPopover(tag, rawText, glossText, options = {}) {
+    lastPopoverTrigger = options.trigger || null;
     els.popoverTag.textContent = tag;
     els.popoverRaw.textContent = rawText;
     if (glossText) {
@@ -460,22 +754,92 @@
       els.popoverGlossWrap.hidden = true;
     }
     els.popover.hidden = false;
+    if (options.focus) {
+      requestAnimationFrame(() => els.popover.focus({ preventScroll: true }));
+    }
   }
 
-  function hidePopover() {
+  function hidePopover(options = {}) {
+    if (els.popover.hidden) return;
     els.popover.hidden = true;
+    const trigger = lastPopoverTrigger;
+    lastPopoverTrigger = null;
+    if (options.restoreFocus && trigger && trigger.isConnected) {
+      trigger.focus({ preventScroll: true });
+    }
+  }
+
+  function setStylePanelOpen(open) {
+    if (open) hidePopover();
+    stylePanelOpen = !!open;
+    els.root.dataset.styleOpen = stylePanelOpen ? 'on' : 'off';
+    if (els.btnStyle) els.btnStyle.setAttribute('aria-expanded', String(stylePanelOpen));
+  }
+
+  function toggleStylePanel() {
+    setStylePanelOpen(!stylePanelOpen);
+  }
+
+  function closeStylePanel() {
+    if (stylePanelOpen) setStylePanelOpen(false);
   }
 
   function openDrawer() {
+    closeStylePanel();
+    hidePopover();
+    lastFocusBeforeDrawer = document.activeElement;
     els.drawer.classList.add('open');
+    els.drawer.removeAttribute('inert');
     els.drawer.setAttribute('aria-hidden', 'false');
     els.backdrop.hidden = false;
+    requestAnimationFrame(() => {
+      const firstItem = els.drawer.querySelector('.toc-item-btn');
+      (firstItem || els.btnCloseDrawer).focus({ preventScroll: true });
+    });
   }
 
-  function closeDrawer() {
+  function closeDrawer(options = {}) {
+    const wasOpen = els.drawer.classList.contains('open');
     els.drawer.classList.remove('open');
+    els.drawer.setAttribute('inert', '');
     els.drawer.setAttribute('aria-hidden', 'true');
     els.backdrop.hidden = true;
+    if (options.restoreFocus !== false && wasOpen) {
+      const target =
+        lastFocusBeforeDrawer && lastFocusBeforeDrawer.isConnected
+          ? lastFocusBeforeDrawer
+          : els.btnToc;
+      target.focus({ preventScroll: true });
+    }
+    lastFocusBeforeDrawer = null;
+  }
+
+  function getFocusableElements(container) {
+    return Array.from(
+      container.querySelectorAll(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+      )
+    ).filter((el) => el.getClientRects().length > 0 && !el.hasAttribute('inert'));
+  }
+
+  function trapFocus(container, event) {
+    const focusable = getFocusableElements(container);
+    if (!focusable.length) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || !container.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !container.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 
   /* ======================== 预加载书摘海报底画 ======================== */
@@ -525,7 +889,9 @@
     const W = canvas.width;
     const H = canvas.height;
     const p = getCanvasPalette();
-    const quote = DATA.quotes[state.quoteIndex] || DATA.quotes[0];
+    const quotes = DATA.quotes || [];
+    const quote = quotes[state.quoteIndex] || quotes[0];
+    if (!quote) return;
     // 书摘正文随繁简切换，落款/水印/印章保持简体
     const text = quote.text[state.script];
     const source = quote.source.hans;
@@ -682,11 +1048,12 @@
 
   function renderQuotePicker() {
     els.quotePicker.innerHTML = '';
-    DATA.quotes.forEach((_, idx) => {
+    (DATA.quotes || []).forEach((_, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'quote-pick-btn' + (idx === state.quoteIndex ? ' active' : '');
       btn.textContent = UI.quotePick(idx);
+      btn.setAttribute('aria-pressed', String(idx === state.quoteIndex));
       btn.addEventListener('click', () => {
         state.quoteIndex = idx;
         renderQuotePicker();
@@ -697,53 +1064,81 @@
   }
 
   function openQuoteModal() {
+    closeStylePanel();
+    hidePopover();
+    lastFocusBeforeQuote = document.activeElement;
+    state.quoteIndex = Math.max(0, Math.min(state.quoteIndex, (DATA.quotes || []).length - 1));
     renderQuotePicker();
     drawQuoteCard();
     els.quoteModal.hidden = false;
+    requestAnimationFrame(() => {
+      els.btnCloseQuote.focus({ preventScroll: true });
+    });
   }
 
-  function closeQuoteModal() {
+  function closeQuoteModal(options = {}) {
+    if (els.quoteModal.hidden) return;
     els.quoteModal.hidden = true;
+    if (options.restoreFocus !== false) {
+      const target =
+        lastFocusBeforeQuote && lastFocusBeforeQuote.isConnected
+          ? lastFocusBeforeQuote
+          : els.btnQuote;
+      target.focus({ preventScroll: true });
+    }
+    lastFocusBeforeQuote = null;
   }
 
   /* ======================== 事件綁定 ======================== */
   document.querySelectorAll('[data-set-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (state.mode === btn.dataset.setMode) return;
+      const position = captureReadingPosition();
       state.mode = btn.dataset.setMode;
       savePrefs();
       applyUI();
+      beginPositionTransition();
       renderContent();
+      restoreAfterRender(position);
     });
   });
 
   document.querySelectorAll('[data-set-script]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (state.script === btn.dataset.setScript) return;
+      const position = captureReadingPosition();
       state.script = btn.dataset.setScript;
       savePrefs();
       applyUI();
-      renderContent();
       hidePopover();
+      beginPositionTransition();
+      renderContent();
+      restoreAfterRender(position);
     });
   });
 
   document.querySelectorAll('[data-set-size]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (state.size === btn.dataset.setSize) return;
+      const position = captureReadingPosition();
       state.size = btn.dataset.setSize;
       savePrefs();
       applyUI();
+      beginPositionTransition();
       renderContent();
+      restoreAfterRender(position);
     });
   });
 
   els.btnNotes.addEventListener('click', () => {
+    const position = captureReadingPosition();
     const next = (NOTE_MODES.indexOf(state.notes) + 1) % NOTE_MODES.length;
     state.notes = NOTE_MODES[next];
     savePrefs();
     applyUI();
-    requestAnimationFrame(updateProgress);
+    hidePopover();
+    beginPositionTransition();
+    restoreAfterRender(position);
   });
 
   els.btnFrame.addEventListener('click', () => {
@@ -766,14 +1161,18 @@
     applyUI();
   });
 
+  if (els.btnStyle) {
+    els.btnStyle.addEventListener('click', toggleStylePanel);
+  }
+
   els.btnPrev.addEventListener('click', () => stepPage(-1));
   els.btnNext.addEventListener('click', () => stepPage(1));
   els.btnToc.addEventListener('click', openDrawer);
-  els.btnCloseDrawer.addEventListener('click', closeDrawer);
-  els.backdrop.addEventListener('click', closeDrawer);
-  els.btnClosePopover.addEventListener('click', hidePopover);
+  els.btnCloseDrawer.addEventListener('click', () => closeDrawer());
+  els.backdrop.addEventListener('click', () => closeDrawer());
+  els.btnClosePopover.addEventListener('click', () => hidePopover({ restoreFocus: true }));
   els.btnQuote.addEventListener('click', openQuoteModal);
-  els.btnCloseQuote.addEventListener('click', closeQuoteModal);
+  els.btnCloseQuote.addEventListener('click', () => closeQuoteModal());
 
   els.quoteModal.addEventListener('click', (e) => {
     if (e.target === els.quoteModal) closeQuoteModal();
@@ -781,7 +1180,7 @@
 
   els.btnDownloadQuote.addEventListener('click', () => {
     const link = document.createElement('a');
-    link.download = `tongjianshufang-quote-${state.quoteIndex + 1}.png`;
+    link.download = `tongjianshufang-${DATA.id}-quote-${state.quoteIndex + 1}.png`;
     try {
       link.href = els.quoteCanvas.toDataURL('image/png');
     } catch {
@@ -807,42 +1206,122 @@
     { passive: false }
   );
 
-  els.viewport.addEventListener('scroll', updateProgress, { passive: true });
-  window.addEventListener('resize', () => requestAnimationFrame(updateProgress));
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      closeDrawer();
-      hidePopover();
-      closeQuoteModal();
-      return;
-    }
-    if (!els.quoteModal.hidden) return;
-    if (state.mode === 'vertical') {
-      if (e.key === 'ArrowLeft' || e.key === 'PageDown') {
-        e.preventDefault();
-        stepPage(1);
-      } else if (e.key === 'ArrowRight' || e.key === 'PageUp') {
-        e.preventDefault();
-        stepPage(-1);
-      }
-    } else if (e.key === 'PageDown') {
-      e.preventDefault();
-      stepPage(1);
-    } else if (e.key === 'PageUp') {
-      e.preventDefault();
-      stepPage(-1);
-    }
+  els.viewport.addEventListener(
+    'scroll',
+    () => {
+      updateProgress();
+      schedulePositionSave();
+    },
+    { passive: true }
+  );
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 980 && stylePanelOpen) setStylePanelOpen(false);
+    requestAnimationFrame(updateProgress);
   });
 
-  // 點空白處收起胡注浮卡
+  window.addEventListener('pagehide', saveCurrentPosition);
+  window.addEventListener('hashchange', handleHashChange);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveCurrentPosition();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      if (!els.quoteModal.hidden) {
+        trapFocus(els.quoteModal.querySelector('.modal-card') || els.quoteModal, e);
+        return;
+      }
+      if (els.drawer.classList.contains('open')) {
+        trapFocus(els.drawer, e);
+        return;
+      }
+    }
+
+    if (e.key === 'Escape') {
+      if (stylePanelOpen) {
+        closeStylePanel();
+        if (els.btnStyle) els.btnStyle.focus({ preventScroll: true });
+        return;
+      }
+      if (!els.quoteModal.hidden) {
+        closeQuoteModal();
+        return;
+      }
+      if (els.drawer.classList.contains('open')) {
+        closeDrawer();
+        return;
+      }
+      if (!els.popover.hidden) {
+        hidePopover({ restoreFocus: true });
+      }
+      return;
+    }
+
+    if (!els.quoteModal.hidden) return;
+    if (els.drawer.classList.contains('open')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const target = e.target;
+    if (
+      target instanceof Element &&
+      target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
+    ) {
+      return;
+    }
+
+    const key = e.key;
+    const interactive =
+      target instanceof Element &&
+      target.closest('button, a[href], summary, [role="button"]');
+
+    if (key === ' ' || key === 'Spacebar') {
+      if (interactive) return;
+      e.preventDefault();
+      stepPage(e.shiftKey ? -1 : 1);
+      return;
+    }
+
+    if (key === 'Home') {
+      e.preventDefault();
+      scrollToDocumentEdge('start');
+      return;
+    }
+    if (key === 'End') {
+      e.preventDefault();
+      scrollToDocumentEdge('end');
+      return;
+    }
+
+    const vertical = state.mode === 'vertical';
+    let direction = 0;
+    if (key === 'PageDown' || key === 'ArrowDown') direction = 1;
+    else if (key === 'PageUp' || key === 'ArrowUp') direction = -1;
+    else if (key === 'ArrowLeft') direction = vertical ? 1 : -1;
+    else if (key === 'ArrowRight') direction = vertical ? -1 : 1;
+    if (!direction) return;
+    e.preventDefault();
+    stepPage(direction);
+  });
+
+  // 點空白處收起胡注浮卡與小屏版式面板
   document.addEventListener('click', (e) => {
     if (!els.popover.hidden && !els.popover.contains(e.target)) {
       hidePopover();
+    }
+    if (
+      stylePanelOpen &&
+      els.stylePanel &&
+      !els.stylePanel.contains(e.target) &&
+      !(els.btnStyle && els.btnStyle.contains(e.target))
+    ) {
+      closeStylePanel();
     }
   });
 
   // 初始化
   applyUI();
+  renderVolumeList();
   renderContent();
+  beginPositionTransition();
+  restoreAfterRender(getStoredPosition(getVolumeId()));
 })();

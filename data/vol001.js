@@ -16,6 +16,7 @@ window.TONGJIAN_VOL001 = {
   },
   title: { hant: '資治通鑑', hans: '资治通鉴' },
   editionTag: { hant: '音注試讀樣本', hans: '音注试读样本' },
+  sourceRef: '卷001',
   sections: [
     {
       id: 'sec-front',
@@ -217,3 +218,6 @@ window.TONGJIAN_VOL001 = {
     }
   ]
 };
+
+window.TONGJIAN_VOLUME_LIST = window.TONGJIAN_VOLUME_LIST || [];
+window.TONGJIAN_VOLUME_LIST.push(window.TONGJIAN_VOL001);

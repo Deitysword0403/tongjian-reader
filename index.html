@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hans" data-theme="xuan" data-frame="wusi" data-mode="vertical" data-script="hant" data-notes="inline" data-size="md" data-zhu="on">
+<html lang="zh-Hans" data-theme="xuan" data-frame="wusi" data-mode="vertical" data-script="hant" data-notes="inline" data-size="md" data-zhu="on" data-style-open="off">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -37,44 +37,54 @@
       </div>
     </div>
 
-    <nav class="topbar-controls" aria-label="阅读设置">
-      <div class="seg" role="group" aria-label="排向">
-        <button class="seg-btn active" data-set-mode="vertical" type="button">竖</button>
-        <button class="seg-btn" data-set-mode="horizontal" type="button">横</button>
-      </div>
+    <div class="topbar-right">
+      <nav class="topbar-controls" aria-label="阅读设置">
+        <div class="seg" role="group" aria-label="排向">
+          <button class="seg-btn active" data-set-mode="vertical" type="button">竖</button>
+          <button class="seg-btn" data-set-mode="horizontal" type="button">横</button>
+        </div>
 
-      <div class="seg" role="group" aria-label="正文与注释繁简" title="仅切换正文与胡注繁简">
-        <button class="seg-btn active" data-set-script="hant" type="button">繁</button>
-        <button class="seg-btn" data-set-script="hans" type="button">简</button>
-      </div>
+        <div class="seg" role="group" aria-label="正文与注释繁简" title="仅切换正文与胡注繁简">
+          <button class="seg-btn active" data-set-script="hant" type="button">繁</button>
+          <button class="seg-btn" data-set-script="hans" type="button">简</button>
+        </div>
 
-      <button class="chip-btn" id="btn-notes" type="button" title="切换胡注显示模式">
-        夹注
-      </button>
+        <button class="chip-btn" id="btn-notes" type="button" title="切换胡注显示模式：夹注 / 点注 / 无注">
+          夹注
+        </button>
 
-      <button class="chip-btn" id="btn-frame" type="button" title="切换版式边栏：乌丝栏 / 朱丝栏 / 素笺">
-        乌丝栏
-      </button>
+        <button class="chip-btn style-toggle" id="btn-style" type="button" aria-expanded="false" aria-controls="style-panel" title="展开版式与字号设置">
+          版式
+        </button>
+      </nav>
 
-      <button class="chip-btn" id="btn-theme" type="button" title="切换纸色：宣纸 / 牙白 / 松烟">
-        宣纸
-      </button>
+      <div class="style-panel" id="style-panel" role="group" aria-label="版式与字号设置">
+        <span class="style-panel-title" aria-hidden="true">版式与字号</span>
 
-      <button class="chip-btn" id="btn-zhu" type="button" title="切换朱色重点标记">
-        朱墨
-      </button>
+        <button class="chip-btn" id="btn-frame" type="button" title="切换版式边栏：乌丝栏 / 朱丝栏 / 素笺">
+          乌丝栏
+        </button>
 
-      <div class="seg size-seg" role="group" aria-label="字号">
-        <button class="seg-btn" data-set-size="sm" type="button" title="小字">小</button>
-        <button class="seg-btn active" data-set-size="md" type="button" title="中字">中</button>
-        <button class="seg-btn" data-set-size="lg" type="button" title="大字">大</button>
-        <button class="seg-btn" data-set-size="xl" type="button" title="特大字">特</button>
+        <button class="chip-btn" id="btn-theme" type="button" title="切换纸色：宣纸 / 牙白 / 松烟">
+          宣纸
+        </button>
+
+        <button class="chip-btn" id="btn-zhu" type="button" title="切换朱色重点标记">
+          朱墨
+        </button>
+
+        <div class="seg size-seg" role="group" aria-label="字号">
+          <button class="seg-btn" data-set-size="sm" type="button" title="小字">小</button>
+          <button class="seg-btn active" data-set-size="md" type="button" title="中字">中</button>
+          <button class="seg-btn" data-set-size="lg" type="button" title="大字">大</button>
+          <button class="seg-btn" data-set-size="xl" type="button" title="特大字">特</button>
+        </div>
       </div>
 
       <button class="chip-btn accent-btn" id="btn-quote" type="button" title="生成竖排书摘图片">
         书摘
       </button>
-    </nav>
+    </div>
   </header>
 
   <!-- 阅读主舞台 -->
@@ -124,7 +134,7 @@
 
   <!-- 左侧目录与说明抽屉 -->
   <div class="backdrop" id="backdrop" hidden></div>
-  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="目录与项目说明">
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-label="目录与项目说明" inert>
     <div class="drawer-head">
       <div class="drawer-title-wrap">
         <span class="seal-mini">鉴</span>
@@ -140,6 +150,11 @@
           <span>通鉴书房 · 胡三省音注竖排</span>
         </div>
       </div>
+
+      <section class="drawer-section">
+        <div class="drawer-label" id="lbl-volumes">卷次</div>
+        <div class="volume-list" id="volume-list" role="group" aria-label="选择卷次"></div>
+      </section>
 
       <section class="drawer-section">
         <div class="drawer-label" id="lbl-toc">章节跳转</div>
@@ -163,7 +178,7 @@
   </aside>
 
   <!-- 胡注详情与辅读弹窗 -->
-  <div class="note-popover" id="note-popover" role="dialog" aria-modal="false" hidden>
+  <div class="note-popover" id="note-popover" role="dialog" aria-modal="false" aria-labelledby="popover-tag" tabindex="-1" hidden>
     <div class="popover-head">
       <span class="popover-tag" id="popover-tag">胡三省音注</span>
       <button class="icon-close" id="btn-close-popover" type="button" aria-label="关闭">×</button>
@@ -178,7 +193,7 @@
   </div>
 
   <!-- 竖排书摘卡片导出弹窗 -->
-  <div class="modal" id="quote-modal" role="dialog" aria-modal="true" hidden>
+  <div class="modal" id="quote-modal" role="dialog" aria-modal="true" aria-labelledby="quote-modal-title" hidden>
     <div class="modal-card">
       <div class="modal-head">
         <h2 id="quote-modal-title">竖排书摘卡片（适合发小红书／朋友圈）</h2>
@@ -198,6 +213,8 @@
   </div>
 
   <script src="data/vol001.js"></script>
+  <script src="data/vol002.js"></script>
+  <script src="data/vol003.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
