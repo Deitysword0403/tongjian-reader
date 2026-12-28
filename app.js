@@ -355,38 +355,120 @@
     }
   }
 
-  /**
-   * 將一段胡三省音注切分為若干組「雙行夾注對」（每組右列 + 左列）。
-   * 這樣既能呈現仿中華書局胡注本的雙行小字，又能自然在列底換列，不出現大塊空白。
-   */
-  function splitIntoDoubleColumns(text, maxPerCol) {
-    const chars = Array.from(text);
-    const pairCap = maxPerCol * 2;
-    const pairs = [];
-    let i = 0;
+  // 先用短占位块探测实际折栏位置，再把同一栏内的注合为一对。
+  // 两遍使用相同的行数与边距，排好后正文、批注锚点不应移动。
+  const noteText = new WeakMap();
+  const opening = /[《「『〈（【〔［“‘]/u;
+  const closing = /[，。！？；：、︰》」』〉）】〕］”’]/u;
 
-    while (i < chars.length) {
-      let end = Math.min(i + pairCap, chars.length);
-
-      // 若還剩不少字，盡量在標點處收尾，避免句讀懸孤
-      if (end < chars.length) {
-        const minBreak = i + Math.max(4, Math.floor(pairCap * 0.62));
-        for (let k = end; k >= minBreak; k--) {
-          if (/[，。；：！？、」』）]/.test(chars[k - 1])) {
-            end = k;
-            break;
-          }
-        }
-      }
-
-      const slice = chars.slice(i, end);
-      const mid = Math.ceil(slice.length / 2);
-      pairs.push([slice.slice(0, mid).join(''), slice.slice(mid).join('')]);
-      i = end;
-    }
-
-    return pairs;
+  function breakCost(chars, at) {
+    if (at === chars.length) return 0;
+    return (opening.test(chars[at - 1]) || closing.test(chars[at])) ? 100 : 0;
   }
+
+  function noteChunks(chars, cap) {
+    const chunks = [];
+    for (let start = 0; start < chars.length;) {
+      let end = Math.min(start + cap, chars.length);
+      if (end < chars.length) {
+        if (chars.length - end <= 2) end -= 2;
+        while (end > start + 3 && breakCost(chars, end)) end--;
+      }
+      const part = chars.slice(start, end);
+      let rows = Math.ceil(part.length / 2);
+      if (part.length > 2 && part.length % 2 === 0 && breakCost(part, rows)) rows++;
+      chunks.push({ start, end, rows });
+      start = end;
+    }
+    return chunks;
+  }
+
+  function noteMidpoint(chars, rows) {
+    if (chars.length < 2) return chars.length;
+    let best = 0, score = Infinity;
+    for (let i = Math.max(1, chars.length - rows); i <= Math.min(rows, chars.length - 1); i++) {
+      const cost = breakCost(chars, i) + Math.abs(chars.length - 2 * i) + (i * 2 < chars.length ? 0.5 : 0);
+      if (cost < score) { score = cost; best = i; }
+    }
+    return best;
+  }
+
+  function pairBox(group, length) {
+    const pair = document.createElement('span');
+    pair.className = 'hu-pair';
+    if (group.start === 0) pair.classList.add('is-first');
+    if (group.end === length) pair.classList.add('is-last');
+    pair.style.inlineSize = (group.rows * 1.04) + 'em';
+    return pair;
+  }
+
+  function layoutNotes() {
+    if (state.mode !== 'vertical' || state.notes !== 'inline' || !volumeLoaded) return;
+    const styles = getComputedStyle(els.content);
+    const cap = Math.max(3, Math.min(11, 2 * Math.floor(els.content.clientHeight /
+      (parseFloat(styles.getPropertyValue('--note-size')) * 1.04)) - 3));
+    const jobs = Array.from(els.content.querySelectorAll('.hu-note'), el => {
+      const chars = Array.from(noteText.get(el));
+      const chunks = noteChunks(chars, cap);
+      el.replaceChildren(...chunks.map(chunk => pairBox(chunk, chars.length)));
+      return { el, chars, chunks, groups: [] };
+    });
+    // 必须先处理整卷的测量，再改写节点，避免每条注都触发一次排版。
+    mergeNoteColumns(jobs);
+    // 正文的后备字形换成站内字体时，原先分栏的小列可能重新相邻。
+    // 只合并发生回流的注，不动正文与其余批注。
+    if (document.fonts) {
+      document.fonts.ready.then(() => {
+        if (state.mode !== 'vertical' || state.notes !== 'inline') return;
+        const active = jobs.filter(job => job.el.isConnected && job.groups.length > 1 &&
+          job.el.firstChild === job.first);
+        if (active.length) {
+          const changed = mergeNoteColumns(active, true);
+          if (changed) applyHighlights();
+        }
+      });
+    }
+  }
+
+  function mergeNoteColumns(jobs, recheck = false) {
+    const changed = [];
+    for (const job of jobs) {
+      const { el } = job;
+      const chunks = recheck ? job.groups : job.chunks;
+      const groups = [];
+      chunks.forEach((chunk, i) => {
+        const x = el.children[i].getBoundingClientRect().right;
+        const prev = groups[groups.length - 1];
+        if (prev && Math.abs(prev.x - x) < 1) {
+          prev.end = chunk.end;
+          prev.rows += chunk.rows;
+        } else groups.push({ ...chunk, x });
+      });
+      if (!recheck || groups.length < chunks.length) {
+        job.groups = groups;
+        changed.push(job);
+      }
+    }
+    for (const job of changed) {
+      const { el, chars, groups } = job;
+      el.replaceChildren(...groups.map(group => {
+        const pair = pairBox(group, chars.length);
+        const part = chars.slice(group.start, group.end);
+        const mid = noteMidpoint(part, group.rows);
+        for (const col of [part.slice(0, mid), part.slice(mid)]) {
+          if (!col.length) continue;
+          const span = document.createElement('span');
+          span.className = 'hu-col';
+          span.textContent = col.join('');
+          pair.appendChild(span);
+        }
+        return pair;
+      }));
+      job.first = el.firstChild;
+    }
+    return changed.length;
+  }
+
 
   function buildHuNoteNodes(seg) {
     const frag = document.createDocumentFragment();
@@ -403,34 +485,8 @@
     noteEl.setAttribute('aria-label', noteLabel);
     noteEl.setAttribute('aria-haspopup', 'dialog');
 
-    if (state.mode === 'vertical') {
-      // 随固定字号档位调整每组双行小列的字数，让折列匀称
-      const capBySize = { sm: 8, md: 7, lg: 6, xl: 5 };
-      const maxPerCol = capBySize[state.size] || 7;
-      const pairs = splitIntoDoubleColumns(rawText, maxPerCol);
-
-      pairs.forEach(([rightCol, leftCol], idx) => {
-        const pair = document.createElement('span');
-        pair.className = 'hu-pair';
-        if (idx === 0) pair.classList.add('is-first');
-        if (idx === pairs.length - 1) pair.classList.add('is-last');
-
-        const c1 = document.createElement('span');
-        c1.className = 'hu-col';
-        c1.textContent = rightCol;
-        pair.appendChild(c1);
-
-        if (leftCol) {
-          const c2 = document.createElement('span');
-          c2.className = 'hu-col';
-          c2.textContent = leftCol;
-          pair.appendChild(c2);
-        }
-        noteEl.appendChild(pair);
-      });
-    } else {
-      noteEl.textContent = rawText;
-    }
+    noteText.set(noteEl, rawText);
+    noteEl.textContent = rawText;
 
     const openNote = (ev, trigger) => {
       ev.stopPropagation();
@@ -578,6 +634,7 @@
       }
     });
 
+    layoutNotes();
     applyHighlights();
   }
 
@@ -753,7 +810,7 @@
   /**
    * 把生成的独立检索索引（按卷/章节分组的数组，或旧版扁平数组）
    * 还原成与原来的 buildSearchIndex() 完全一致的检索条目。
-   * 仅当用户聚焦/输入检索时才通过脚本注入加载 data/search-index.js。
+   * 仅当用户聚焦/输入检索时才通过脚本注入加载 分卷检索索引。
    */
   function normalizeSearchEntries(raw) {
     const entries = [];
@@ -807,9 +864,17 @@
       return Promise.resolve(searchIndex);
     }
     searchIndexStatus = 'loading';
-    searchIndexPromise = loadScript(withVersion('data/search-index.js'), 'search-index')
+    searchIndexPromise = Promise.all([
+      loadScript(withVersion('data/search-index.js'), 'search-index'),
+      loadScript(withVersion('data/search-index-2.js'), 'search-index-2')
+    ])
       .then(() => {
-        const entries = normalizeSearchEntries(window.TONGJIAN_SEARCH_INDEX);
+        const first = window.TONGJIAN_SEARCH_PART_1;
+        const second = window.TONGJIAN_SEARCH_PART_2;
+        if (!first || !second || first.version !== second.version) throw new Error('检索索引版本不一致');
+        const combined = { ...first, volumes: { ...first.volumes, ...second.volumes } };
+        const entries = normalizeSearchEntries(combined);
+        if (entries.length !== combined.entryCount) throw new Error('检索索引不完整');
         if (!entries.length) throw new Error('检索索引为空');
         searchIndex = entries;
         searchIndexStatus = 'ready';
@@ -819,6 +884,7 @@
         searchIndexStatus = 'error';
         searchIndexPromise = null;
         scriptLoads.delete('search-index');
+        scriptLoads.delete('search-index-2');
         throw error;
       });
     return searchIndexPromise;
@@ -2020,6 +2086,7 @@
     applyUI();
     hidePopover();
     beginPositionTransition();
+    if (state.notes === 'inline') renderContent();
     restoreAfterRender(position);
   });
 
@@ -2184,7 +2251,27 @@
     },
     { passive: true }
   );
+  let noteResizeTimer;
+  let lastHeight = 0;
+  const refreshNoteLayout = () => {
+    clearTimeout(noteResizeTimer);
+    noteResizeTimer = setTimeout(() => {
+      if (!volumeLoaded || state.mode !== 'vertical' || state.notes !== 'inline') return;
+      const position = captureReadingPosition();
+      beginPositionTransition();
+      layoutNotes();
+      restoreAfterRender(position);
+    }, 120);
+  };
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => {
+      const height = els.content.clientHeight;
+      if (lastHeight && height !== lastHeight) refreshNoteLayout();
+      lastHeight = height;
+    }).observe(els.content);
+  }
   window.addEventListener('resize', () => {
+    if (typeof ResizeObserver === 'undefined') refreshNoteLayout();
     if (window.innerWidth > 980 && stylePanelOpen) setStylePanelOpen(false);
     requestAnimationFrame(updateProgress);
   });

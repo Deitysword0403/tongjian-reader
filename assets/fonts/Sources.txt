@@ -1,0 +1,7 @@
+Reader Song TC / SC — subsets of Noto Serif CJK TC and SC Regular.
+https://github.com/notofonts/noto-cjk/tree/main/Serif/OTF
+License and copyright: Serif-LICENSE.txt and OFL.txt.
+Reader Extension 1 — subset of Plangothic P1 Regular.
+https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project/releases/tag/V2.9.5795
+License and copyright: Extension-OFL.txt.
+Original web subsets retained. Companion subsets made offline with FontTools; their names and glyph repertoire were changed.

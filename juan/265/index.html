@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-Hans" data-default-volume="vol-265" data-theme="xuan" data-frame="wusi" data-mode="vertical" data-script="hant" data-notes="inline" data-size="md" data-zhu="on" data-style-open="off">
+<head>
+  <meta charset="UTF-8" />
+  <base href="../../" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#9e2a1e" />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=20261228-01" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <title>通鉴书房 · 资治通鉴卷二百六十五·唐纪八十一音注竖排双行夹注在线阅读</title>
+  <meta name="description" content="通鉴书房专注仿古籍乌丝栏、朱丝栏竖排右起排版，原汁原味呈现《资治通鉴》卷二百六十五唐纪八十一正文与胡三省双行夹注。支持繁简切换、胡注显隐、宣纸护眼与书摘卡片导出。" />
+  <link rel="canonical" href="https://www.tongjianshufang.cn/juan/265/" />
+  <meta property="og:site_name" content="通鉴书房" />
+  <meta property="og:url" content="https://www.tongjianshufang.cn/juan/265/" />
+  <meta property="og:title" content="通鉴书房 · 资治通鉴卷二百六十五唐纪八十一音注竖排双行夹注" />
+  <meta property="og:description" content="像翻阅纸本胡注本一样读《资治通鉴》卷二百六十五唐纪八十一：竖排右起、双行小字夹注、乌丝栏/朱丝栏切换。" />
+  <meta property="og:image" content="https://www.tongjianshufang.cn/assets/hero-cover.jpg" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="通鉴书房 · 资治通鉴卷二百六十五唐纪八十一音注竖排双行夹注" />
+  <meta name="twitter:description" content="像翻阅纸本胡注本一样读《资治通鉴》卷二百六十五唐纪八十一：竖排右起、双行小字夹注、乌丝栏/朱丝栏切换。" />
+  <meta name="twitter:image" content="https://www.tongjianshufang.cn/assets/hero-cover.jpg" />
+
+  <!-- 自托管思源宋体子集（Noto Serif TC / SC，SIL OFL 1.1），不依赖外部字体服务 -->
+  <link rel="stylesheet" href="assets/fonts/fonts.css?v=20261228-01" />
+  <link rel="stylesheet" href="styles.css?v=20261228-01" />
+</head>
+<body>
+  <!-- 顶部克制工具栏（界面文字始终保持简体，不受正文繁简切换影响） -->
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <button class="toc-btn" id="btn-toc" type="button" aria-label="打开目录、卷次与章节跳转" aria-controls="drawer" aria-expanded="false" title="目录 · 卷次 · 说明">
+        <span class="seal-mini" id="brand-seal">鉴</span>
+        <span class="toc-label">目录</span>
+      </button>
+      <div class="brand-meta">
+        <h1 class="brand-title" id="brand-title">通鉴书房</h1>
+        <span class="brand-sub" id="brand-sub">资治通鉴 · 卷二百六十五 · 唐纪八十一</span>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <nav class="topbar-controls" aria-label="阅读设置">
+        <div class="seg" role="group" aria-label="排向">
+          <button class="seg-btn active" data-set-mode="vertical" type="button">竖</button>
+          <button class="seg-btn" data-set-mode="horizontal" type="button">横</button>
+        </div>
+
+        <div class="seg" role="group" aria-label="正文与注释繁简" title="仅切换正文与胡注繁简">
+          <button class="seg-btn active" data-set-script="hant" type="button">繁</button>
+          <button class="seg-btn" data-set-script="hans" type="button">简</button>
+        </div>
+
+        <button class="chip-btn" id="btn-notes" type="button" title="切换胡注显示模式：夹注 / 点注 / 无注">
+          夹注
+        </button>
+
+        <button class="chip-btn style-toggle" id="btn-style" type="button" aria-expanded="false" aria-controls="style-panel" title="展开版式与字号设置">
+          版式
+        </button>
+      </nav>
+
+      <div class="style-panel" id="style-panel" role="group" aria-label="版式与字号设置">
+        <span class="style-panel-title" aria-hidden="true">版式与字号</span>
+
+        <button class="chip-btn" id="btn-frame" type="button" title="切换版式边栏：乌丝栏 / 朱丝栏 / 素笺">
+          乌丝栏
+        </button>
+
+        <button class="chip-btn" id="btn-theme" type="button" title="切换纸色：宣纸 / 牙白 / 松烟">
+          宣纸
+        </button>
+
+        <button class="chip-btn" id="btn-zhu" type="button" title="切换朱色重点标记">
+          朱墨
+        </button>
+
+        <div class="seg size-seg" role="group" aria-label="字号">
+          <button class="seg-btn" data-set-size="sm" type="button" title="小字">小</button>
+          <button class="seg-btn active" data-set-size="md" type="button" title="中字">中</button>
+          <button class="seg-btn" data-set-size="lg" type="button" title="大字">大</button>
+          <button class="seg-btn" data-set-size="xl" type="button" title="特大字">特</button>
+        </div>
+      </div>
+
+      <button class="chip-btn accent-btn" id="btn-quote" type="button" title="生成竖排书摘图片">
+        书摘
+      </button>
+    </div>
+  </header>
+
+  <!-- 阅读主舞台 -->
+  <main class="stage">
+    <div class="folio-shell" id="folio-shell">
+      <!-- 古籍版框 -->
+      <div class="book-frame">
+        <!-- 淡墨山水角饰底层（仅宣纸模式微透显现，不干扰阅读） -->
+        <div class="paper-wash" aria-hidden="true"></div>
+        <!-- 版心侧标（仅竖排宽屏显示） -->
+        <aside class="banxin" aria-hidden="true">
+          <div class="banxin-top" id="bx-title">资治通鉴</div>
+          <svg class="fishtail" viewBox="0 0 24 14" width="20" height="12">
+            <path d="M1 1h22v12L12 7 1 13z" fill="currentColor" />
+          </svg>
+          <div class="banxin-mid" id="bx-juan">卷一 · 周纪一</div>
+          <svg class="fishtail" viewBox="0 0 24 14" width="20" height="12">
+            <path d="M1 13h22V1L12 7 1 1z" fill="currentColor" />
+          </svg>
+          <div class="banxin-bottom" id="bx-page">叶 一</div>
+        </aside>
+
+        <!-- 可滚动阅读画布 -->
+        <div class="reader-viewport" id="reader-viewport" tabindex="0" aria-label="正文阅读区">
+          <article class="reader-content" id="reader-content"></article>
+        </div>
+      </div>
+
+      <!-- 底部细腻进度与翻叶栏 -->
+      <footer class="folio-footer">
+        <div class="footer-left">
+          <span class="hint-text" id="nav-hint">竖排右起 · 滚轮／方向键翻叶 · 点击胡注看辅读</span>
+        </div>
+        <div class="footer-center">
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+          <span class="page-indicator" id="page-indicator">叶 一 / 共 一 叶</span>
+        </div>
+        <div class="footer-right">
+          <button class="nav-btn" id="btn-prev" type="button" title="上一叶">‹ 上一叶</button>
+          <button class="nav-btn" id="btn-next" type="button" title="下一叶">下一叶 ›</button>
+        </div>
+      </footer>
+    </div>
+  </main>
+
+  <!-- 左侧目录与说明抽屉 -->
+  <div class="backdrop" id="backdrop" hidden></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-label="目录与项目说明" inert>
+    <div class="drawer-head">
+      <div class="drawer-title-wrap">
+        <span class="seal-mini">鉴</span>
+        <h2 id="drawer-heading">通鉴书房 · 卷二百六十五目录</h2>
+      </div>
+      <button class="icon-close" id="btn-close-drawer" type="button" aria-label="关闭">×</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="drawer-cover" aria-hidden="true">
+        <img src="assets/hero-cover.jpg" alt="" />
+        <div class="drawer-cover-caption">
+          <span>通鉴书房 · 胡三省音注竖排</span>
+        </div>
+      </div>
+
+      <section class="drawer-section">
+        <div class="drawer-label" id="lbl-volumes">卷次</div>
+        <div class="volume-list" id="volume-list" role="group" aria-label="选择卷次"></div>
+        <div class="volume-step" id="volume-step" aria-label="上一卷与下一卷"></div>
+      </section>
+
+      <section class="drawer-section search-section" role="search">
+        <label class="drawer-label" id="lbl-search" for="search-input">全书检索</label>
+        <div class="search-box">
+          <input class="search-input" id="search-input" type="search" placeholder="搜人名、事件、原文或胡注…" autocomplete="off" enterkeyhint="search" />
+          <button class="search-clear" id="search-clear" type="button" aria-label="清除检索" hidden>×</button>
+        </div>
+        <div class="search-summary" id="search-summary" aria-live="polite"></div>
+        <div class="search-results" id="search-results"></div>
+      </section>
+
+      <section class="drawer-section" id="toc-section">
+        <div class="drawer-label" id="lbl-toc">章节跳转</div>
+        <ul class="toc-list" id="toc-list"></ul>
+      </section>
+
+      <section class="drawer-section notes-section" aria-labelledby="lbl-notes">
+        <div class="notes-head">
+          <div class="drawer-label" id="lbl-notes">我的笔记</div>
+          <button class="notes-add-btn" id="btn-add-bookmark" type="button">＋ 书签当前进度</button>
+        </div>
+        <div class="notes-tools">
+          <button class="notes-tool-btn" id="btn-export-notes" type="button">导出 JSON</button>
+          <label class="notes-tool-btn" for="notes-import-input">导入 JSON</label>
+          <input class="visually-hidden" id="notes-import-input" type="file" accept=".json,application/json" />
+        </div>
+        <div class="notes-list" id="notes-list"></div>
+      </section>
+
+      <section class="drawer-section notice-box">
+        <div class="drawer-label" id="lbl-source">底本与版权声明</div>
+        <p id="source-text">
+          司马光撰，胡三省音注。据笠翁堂卷265（维基文库修订 2266667）整理，调整分段、纪年、字形及繁简，另参维基文库四库全书本补校，个别缺字与异读待核。CC BY-SA 4.0。
+        </p>
+      </section>
+
+      <section class="drawer-section notice-box">
+        <div class="drawer-label" id="lbl-feedback">试读反馈 / 关注更新</div>
+        <p id="feedback-text">
+          「通鉴书房」正在持续校录与扩充卷次。正式上线后，可在此放置你的<strong>公众号 / 交流群 / 勘误入口</strong>，把首次访客留存下来。
+        </p>
+      </section>
+    </div>
+  </aside>
+
+  <!-- 胡注详情与辅读弹窗 -->
+  <div class="note-popover" id="note-popover" role="dialog" aria-modal="false" aria-labelledby="popover-tag" tabindex="-1" hidden>
+    <div class="popover-head">
+      <span class="popover-tag" id="popover-tag">胡三省音注</span>
+      <button class="icon-close" id="btn-close-popover" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="popover-body">
+      <p class="popover-raw" id="popover-raw"></p>
+      <div class="popover-gloss-wrap" id="popover-gloss-wrap">
+        <span class="gloss-badge" id="gloss-badge">今译参考 · 辅读</span>
+        <p class="popover-gloss" id="popover-gloss"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 竖排书摘卡片导出弹窗 -->
+  <div class="modal" id="quote-modal" role="dialog" aria-modal="true" aria-labelledby="quote-modal-title" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="quote-modal-title">竖排书摘卡片（适合发小红书／朋友圈）</h2>
+        <button class="icon-close" id="btn-close-quote" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="quote-picker" id="quote-picker"></div>
+        <div class="canvas-wrap">
+          <canvas id="quote-canvas" width="900" height="1200" aria-label="书摘卡片预览"></canvas>
+        </div>
+        <div class="modal-actions">
+          <button class="chip-btn accent-btn" id="btn-download-quote" type="button">下载高清 PNG</button>
+          <span class="modal-tip" id="modal-tip">提示：可先切换「朱丝栏／乌丝栏」与「宣纸／松烟」再打开书摘，卡片会同步风格。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 选中文字后的浮动操作条 -->
+  <div class="selection-toolbar" id="selection-toolbar" role="toolbar" aria-label="选中文字操作" hidden>
+    <button class="selection-btn accent" id="btn-highlight" type="button">划线</button>
+    <button class="selection-btn" id="btn-annotate" type="button">写笔记</button>
+  </div>
+
+  <!-- 批注弹窗 -->
+  <div class="modal" id="note-modal" role="dialog" aria-modal="true" aria-labelledby="note-modal-title" hidden>
+    <div class="modal-card note-card">
+      <div class="modal-head">
+        <h2 id="note-modal-title">添加批注</h2>
+        <button class="icon-close" id="btn-close-note" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body note-modal-body">
+        <blockquote class="note-quote" id="note-quote"></blockquote>
+        <label class="visually-hidden" for="note-textarea">批注内容</label>
+        <textarea class="note-textarea" id="note-textarea" rows="4" placeholder="写下你的理解、疑问或出处…"></textarea>
+        <div class="modal-actions">
+          <button class="chip-btn accent-btn" id="btn-save-note" type="button">保存批注</button>
+          <span class="modal-tip">批注仅保存在当前浏览器，可在「我的笔记」导出或导入。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="reader-toast" id="reader-toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- 轻量目录：只含卷次、章节与纪年等元数据；当前卷正文由 app.js 随后加载 -->
+  <script src="data/catalog.js?v=20261228-01"></script>
+  <script src="app.js?v=20261228-01"></script>
+</body>
+</html>

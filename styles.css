@@ -7,8 +7,8 @@
    ========================================================================== */
 
 :root {
-  --font-serif-tc: "Noto Serif TC", "Source Han Serif TC", "Songti TC", "PMingLiU", "MingLiU", "Noto Serif SC", serif;
-  --font-serif-sc: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "Noto Serif TC", serif;
+  --font-serif-tc: "Noto Serif TC", "Reader Song TC", "Reader Extension", "Source Han Serif TC", "Songti TC", "PMingLiU", "MingLiU", "Noto Serif SC", serif;
+  --font-serif-sc: "Noto Serif SC", "Reader Song SC", "Reader Extension", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "Noto Serif TC", serif;
   --font-sans: "PingFang TC", "PingFang SC", "Microsoft JhengHei", "Microsoft YaHei", system-ui, sans-serif;
 
   /* 默认字号（中）—— 必须维持整数 px，确保栏线与字列精准对齐 */
@@ -701,6 +701,8 @@ html[data-mode="vertical"] .hu-pair {
   align-items: flex-start;
   vertical-align: middle;
   font-size: var(--note-size);
+  block-size: calc(2em * var(--note-col-line));
+  block-size: 2lh;
   line-height: var(--note-col-line);
   letter-spacing: 0.02em;
   color: var(--ink-note);
@@ -1981,3 +1983,9 @@ a:focus-visible,
     scroll-behavior: auto !important;
   }
 }
+
+@font-face{font-family:"Reader Song TC";font-display:swap;src:url("assets/fonts/reader-tc.woff2") format("woff2")}
+
+@font-face{font-family:"Reader Song SC";font-display:swap;src:url("assets/fonts/reader-sc.woff2") format("woff2")}
+
+@font-face{font-family:"Reader Extension";font-display:swap;src:url("assets/fonts/reader-ext1.woff2") format("woff2");unicode-range:U+20011,U+20048,U+20168,U+201A1,U+202B2,U+2039D,U+203E1,U+205C2,U+2067A,U+2068F,U+20892,U+2099A,U+209CB,U+211A0,U+21316,U+21334,U+2141B,U+21849,U+21C25,U+21DAD,U+21DE3,U+21E5D,U+21EBE,U+21F20,U+220D5,U+22126,U+2213C,U+222C5,U+225B3,U+225D4,U+225D7,U+22611,U+2263D,U+22835,U+22838,U+22931,U+229F5,U+22C6B,U+22D8F,U+22FBA,U+23236,U+235EA,U+235FD,U+2374D,U+2375B,U+23906,U+23AA3,U+23C0B,U+23EBC,U+2422B,U+24385,U+24735,U+24846,U+24B1B,U+24BD4,U+24C69,U+25096,U+2538A,U+253CA,U+255EC,U+259E5,U+25AC3,U+25BE6,U+25D26,U+25E4B,U+25E77,U+25FCA,U+2601F,U+26296,U+26407,U+26615,U+2661A,U+267A6,U+2680A,U+269C7,U+26A3B,U+26A6E,U+26A77,U+26A87,U+26A99,U+26FC6,U+2713C,U+272B1,U+27496,U+27602,U+2776C,U+278F4,U+279AC,U+27A33,U+27C19,U+27CAC,U+27D2A,U+28019,U+28042,U+28082,U+281E0,U+28535,U+2860F,U+2867B,U+286EC,U+28795,U+28B7B,U+28C89,U+28D66,U+28E26,U+28EF3,U+290D9,U+29166,U+2928A,U+29341,U+293E7,U+2945E,U+294FF,U+2951E,U+2973E,U+2988D,U+29B9C,U+2A11F,U+2A32D,U+2A352,U+2A3AD,U+2A4DF,U+2AA23,U+2E75A,U+2EC42}
