@@ -1,6 +1,10 @@
 # 通鉴书房 · 资治通鉴音注竖排双行夹注阅读器
 
-这是一个零依赖、无需编译构建即可直接运行的**竖排胡注版《资治通鉴》在线阅读站**（品牌名：**通鉴书房**）。现已收录《资治通鉴》全部 **294 卷**（周纪一至后周纪五），共 1,405 个年题、92,497 条夹注，并保留 41 条旧试点白话辅读。跨卷同年按各卷年题分别统计。
+通鉴书房收录《资治通鉴》全部 **294 卷**（周纪一至后周纪五），共 1,405 个年题、92,497 条夹注。跨卷同年按各卷年题分别统计。网页使用原生 HTML、CSS 和 JavaScript，可直接运行。
+
+首页是翻页版，提供原文、胡注、点注、对照和白话五种读法。桌面左右对读，手机可横滑翻页、点正文看白话、点小字读注译。正文、胡注及《考异》的白话均为试译，尚未逐句审定。[阅读指南](guide.html)中有操作方法和选页示例。
+
+在「版式」底部可进入当前卷的[连续卷轴版](scroll.html)，使用全书搜索、批注和书摘。卷轴目录可切回同卷的翻页版。两个版本各自保存阅读位置和书签，旧批注仍在卷轴版使用。
 
 - 正式网址：`https://www.tongjianshufang.cn/`
 - 测试地址：`https://tongjian-reader.jordisail128.workers.dev`
@@ -12,13 +16,13 @@
 
 ## 构建管线（新增卷次时）
 
-1. 将新卷数据写入 `data/volNNN.js`（沿用现有 `window.TONGJIAN_VOLNNN` + `window.TONGJIAN_VOLUME_LIST.push(...)` 结构），**不需要**修改 `index.html` 或 `app.js`。
-2. 递增 [`index.html`](index.html) 中所有资源的 `?v=` 版本号（本版本为 `20261228-01`）。
+1. 翻页版用 `book/N.js` 和 `catalog.js`，卷轴版用 `data/volNNN.js`。底本改动应同步核对两套数据，构建脚本只从卷轴版数据生成检索索引和分卷入口。
+2. 同步递增 [`index.html`](index.html) 与 [`scroll.html`](scroll.html) 中所有资源的 `?v=` 版本号（本版本为 `20261229-01`）。
 3. 运行 `node scripts/build-pages.mjs`，一次重新生成全部派生文件：
    - `data/catalog.js`：轻量目录（卷次、卷名/纪年、span、章节 id/标题、纪年标题），首页启动时加载，供目录抽屉、章节跳转、检索结果与笔记列表使用；
    - `data/search-index.js` 和 `data/search-index-2.js`：独立全书检索索引（按卷/章节分组的紧凑结构，输出顺序固定、可重复构建），只在用户实际检索时才加载；
    - `juan/NNN/index.html`：各卷可抓取入口页（自动注入 `<base href="../../" />` 与对应 `data-default-volume`）；
-   - `sitemap.xml` 与 `sw.js`（缓存版本自动取自 `index.html` 中 `app.js?v=`，预缓存清单与版本号随卷次和资源自动更新）。
+   - `sitemap.xml` 与 `sw.js`（缓存版本取自 `index.html` 中 `reader.js?v=`，两套页面共享同一个缓存版本）。
 4. 如新增了正文用字，再运行 `node scripts/build-fonts.mjs` 重新生成字体子集（需要联网，只在构建时使用）。
 
 `scripts/build-pages.mjs` 会校验 `index.html` 中所有 `?v=` 版本一致，并拒绝把任意卷正文、搜索索引、`/juan/` 页面或 `.woff2` 字体写入 `sw.js` 的预缓存清单。`index.html` 中由 Cloudflare 自动注入的 Web Analytics 脚本属于平台行为。
@@ -27,7 +31,7 @@
 
 ## 发布与缓存
 
-推送到 GitHub 的 `main` 分支后，Cloudflare 会自动部署到正式域名。每次修改 `styles.css`、`app.js`、`data/vol*.js` 或 `index.html` 后，递增 [`index.html`](index.html) 中对应资源的 `?v=` 版本号，然后运行 `node scripts/build-pages.mjs` 重新生成目录、检索索引、分卷页面、`sitemap.xml` 与 `sw.js`。部署后可先用强制刷新（Ctrl+F5）确认新版本；Service Worker 会在下一次导航时更新并清理旧版本缓存。
+推送到 GitHub 的 `main` 分支后，Cloudflare 会自动部署到正式域名。修改任一版本的站点资源后，请按上面的步骤同步版本并构建。卷文件、检索索引、查字数据和字体按需加载。首次阅读需要联网，已访问内容的离线可用性受浏览器缓存空间影响。
 
 PWA 采用「应用外壳预缓存 + 运行时按需缓存」：
 
@@ -37,7 +41,7 @@ PWA 采用「应用外壳预缓存 + 运行时按需缓存」：
 - 离线访问尚未访问过的分卷时，导航请求回退到已缓存首页外壳（自动注入根 `<base>`，可打开首页并返回目录）；未缓存卷的正文不会被伪造。若首页对应的卷一正文或字体此前也尚未访问/缓存，外壳会显示“本卷正文载入失败”的提示，联网后刷新即可恢复。旧版本 `tongjian-shufang-*` 缓存在新 Service Worker 激活时清除。
 - 首次访问发生在 Service Worker 接管之前，页面字体可能由浏览器直接加载而未经运行时缓存；当前页 HTML 与当前卷正文会被主动补入缓存，而字体子集在受控访问（例如再次打开该卷）时进入缓存。因此首次访问后立刻断网仍可重读，只是部分文字可能回退到系统衬线字体。
 
-## 当前已实现功能
+## 连续卷轴版功能
 
 - **真 · 竖排右起阅读**：`writing-mode: vertical-rl` + 滚轮／方向键左翻下一叶。
 - **多卷切换与直达**：点击左上角「鉴 · 目录」按钮打开目录抽屉，可切换已收录各卷（卷一至卷二百九十四）；每卷拥有可被抓取的独立地址（`/`、`/juan/002/` 至 `/juan/294/`），支持「上一卷／下一卷」，旧的 `#vol-002`、`#vol-003` 链接会自动跳转到新地址；每卷分别保存阅读位置。卷次列表与目录由轻量目录元数据渲染，只有当前阅读的那一卷会加载正文数据。
@@ -66,7 +70,9 @@ PWA 采用「应用外壳预缓存 + 运行时按需缓存」：
 
 ## 文件结构
 
-- `index.html` — 页面框架与 SEO / Open Graph 标签
+- `index.html`、`reader.js`、`engine.js`、`turn.js`、`controls.js`、`panels.js` — 翻页版首页、分页排版、纸页动画、阅读控制和弹窗
+- `book/`、`catalog.js`、`lookup.js`、`lookup-data.js` — 翻页版分卷译注、目录与查字
+- `scroll.html` — 连续卷轴版卷一及分卷页面模板
 - `styles.css` — 竖排双行夹注、乌丝栏／朱丝栏、宣纸与响应式样式
 - `app.js` — 轻量目录启动、按卷懒加载正文、按需加载检索索引、多卷切换、书签批注、夹注切分、阅读位置记忆、翻叶进度、键盘导航、仅正文繁简切换、书摘 Canvas 导出
 - `scripts/build-pages.mjs` — 零依赖站点构建脚本：根据 `data/vol*.js` 自动生成 `data/catalog.js`、`data/search-index.js` 和 `data/search-index-2.js`、各卷独立入口页、`sitemap.xml` 与 `sw.js`

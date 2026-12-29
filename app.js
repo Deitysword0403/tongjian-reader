@@ -743,11 +743,25 @@
 
   function getVolumeHref(volume) {
     if (!volume) return '#';
-    if (volume.id === 'vol-001') {
-      return window.location.protocol === 'file:' ? 'index.html' : './';
-    }
+    if (volume.id === 'vol-001') return 'scroll.html';
     const dir = `juan/${volume.id.replace(/^vol-/, '')}/`;
     return window.location.protocol === 'file:' ? `${dir}index.html` : dir;
+  }
+
+  function addPagedReaderLink() {
+    if (!els.lblVolumes) return;
+    const link = document.createElement('a');
+    link.className = 'volume-btn';
+    // 各卷入口的 <base> 与卷一同指向站点根目录，离线打开也能切换。
+    link.href = `index.html#${Number(DATA.id.replace(/^vol-/, ''))}`;
+    link.textContent = '切换到本卷翻页版';
+    link.style.marginBottom = '14px';
+    const arrow = document.createElement('span');
+    arrow.textContent = '→';
+    arrow.setAttribute('aria-hidden', 'true');
+    link.appendChild(arrow);
+    link.addEventListener('click', saveCurrentPosition);
+    els.lblVolumes.before(link);
   }
 
   function renderVolumeList() {
@@ -2452,6 +2466,7 @@
   registerServiceWorker();
   annotations = loadAnnotations();
   applyUI();
+  addPagedReaderLink();
   renderVolumeList();
   renderAnnotations();
   renderToc();

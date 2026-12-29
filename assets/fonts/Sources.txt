@@ -5,3 +5,6 @@ Reader Extension 1 — subset of Plangothic P1 Regular.
 https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project/releases/tag/V2.9.5795
 License and copyright: Extension-OFL.txt.
 Original web subsets retained. Companion subsets made offline with FontTools; their names and glyph repertoire were changed.
+Shufang Text Supplement (supplement.woff2) — additional characters for the complete translations and reading controls.
+Subset of Noto Serif CJK SC Regular, built offline with FontTools. Family name and glyph repertoire changed.
+Source and license as for Reader Song SC above.

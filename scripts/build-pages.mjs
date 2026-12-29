@@ -22,15 +22,16 @@ const dataDir = path.join(root, 'data');
 const SITE = 'https://www.tongjianshufang.cn';
 const SEARCH_TYPES = ['标题', '正文', '胡注', '辅读', '纪年', '史论'];
 
-const template = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const versionMatch = template.match(/app\.js\?v=([^"']+)/);
+const home = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const template = fs.readFileSync(path.join(root, 'scroll.html'), 'utf8');
+const versionMatch = home.match(/reader\.js\?v=([^"']+)/);
 if (!versionMatch) {
-  throw new Error('index.html must reference app.js?v=<release> so every generated artifact shares one release version.');
+  throw new Error('index.html must reference reader.js?v=<release>.');
 }
 const RELEASE_VERSION = versionMatch[1];
-for (const match of template.matchAll(/\?v=([^"'&\s]+)/g)) {
+for (const match of (home + template).matchAll(/\?v=([^"'&\s]+)/g)) {
   if (match[1] !== RELEASE_VERSION) {
-    throw new Error(`Inconsistent cache-busting version in index.html: ?v=${match[1]} (expected ${RELEASE_VERSION}).`);
+    throw new Error(`Inconsistent version in index.html or scroll.html: ?v=${match[1]} (expected ${RELEASE_VERSION}).`);
   }
 }
 
@@ -49,6 +50,8 @@ for (const volume of volumes) {
     throw new Error(`Invalid or duplicate volume id: ${volume && volume.id}`);
   }
   seenIds.add(volume.id);
+  const book = path.join(root, 'book', Number(volumeNumber(volume)) + '.js');
+  if (!fs.existsSync(book)) throw new Error('Missing paginated edition: ' + book);
 }
 
 function escapeRegExp(value) {
@@ -297,14 +300,15 @@ const defaultVolumeId = defaultVolumeMatch ? defaultVolumeMatch[1] : 'vol-001';
 const defaultVolume = volumes.find((volume) => volume.id === defaultVolumeId);
 if (!defaultVolume) throw new Error(`Default volume ${defaultVolumeId} is missing from data/`);
 
-const precache = new Set();
-precache.add('/');
-collectLocalResources(template).forEach((url) => precache.add(url));
-for (const name of fs.readdirSync(path.join(root, 'assets'))) {
-  if (/\.(?:jpe?g|png|svg)$/i.test(name)) precache.add(`/assets/${name}`);
-}
-const precacheList = [...precache].filter((url) => !url.startsWith('/assets/raw/')).sort();
+// Only include public resources used by the two readers, never the source artwork
+// that may be present locally under assets/. Book files and fonts stay lazy.
+const precache = new Set(['/', '/scroll.html', '/desk.png', '/paper.png', '/ink.png',
+  '/assets/desk-bg.jpg', '/assets/hero-cover.jpg', '/assets/ink-corner.jpg', '/assets/xuan-paper.jpg',
+  '/assets/icon-512.png', ...collectLocalResources(home), ...collectLocalResources(template)]);
+const precacheList = [...precache].sort();
 for (const url of precacheList) {
+  if (url !== '/' && !fs.existsSync(path.join(root, url.split('?')[0]))) throw new Error('Missing site resource: ' + url);
+  if (url.startsWith('/book/') || url.startsWith('/lookup-data.js')) throw new Error('Lazy resource in shell: ' + url);
   if (/\.woff2(?:$|\?)/i.test(url)) throw new Error(`Font subsets must not be precached: ${url}`);
   if (/\/data\/vol\d+\.js/i.test(url)) throw new Error(`Volume data must not be precached: ${url}`);
   if (/search-index/i.test(url)) throw new Error(`Search index must not be precached: ${url}`);
@@ -333,7 +337,7 @@ async function cachePut(cache, request, response) {
 function volumeIdFromPath(pathname) {
   const match = pathname.match(/^\\/juan\\/(\\d+)\\/(?:index\\.html)?$/);
   if (match) return 'vol-' + match[1];
-  if (pathname === '/' || pathname === '/index.html') return DEFAULT_VOLUME_ID;
+  if (pathname === '/scroll' || pathname === '/scroll.html') return DEFAULT_VOLUME_ID;
   return '';
 }
 
@@ -371,7 +375,7 @@ self.addEventListener('install', (event) => {
     const cache = await caches.open(CACHE_NAME);
     await Promise.all(PRECACHE_URLS.map(async (url) => {
       try {
-        await cache.add(new Request(url, { cache: 'reload' }));
+        await cache.add(new Request(url, { cache: 'no-cache' }));
       } catch (error) {
         /* A single unavailable asset should not prevent offline reading. */
       }
@@ -391,11 +395,13 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-async function offlineShellFallback(cache) {
-  const shell = await cache.match('/');
+async function offlineShellFallback(cache, pathname) {
+  const legacy = volumeIdFromPath(pathname);
+  const shell = await cache.match(legacy ? '/scroll.html' : '/');
   if (!shell) return null;
   try {
     let html = await shell.text();
+    if (legacy) html = html.replace('data-default-volume="' + DEFAULT_VOLUME_ID + '"', 'data-default-volume="' + legacy + '"');
     /* Served at an unvisited nested URL such as /juan/099/, the root shell needs
      * a root <base> so its relative shell/data URLs still resolve. */
     if (!/<base\\b/i.test(html)) {
@@ -419,7 +425,7 @@ async function handleNavigate(request) {
   } catch (error) {
     const cached = await cache.match(request, { ignoreSearch: true });
     if (cached) return cached;
-    const fallback = await offlineShellFallback(cache);
+    const fallback = await offlineShellFallback(cache, new URL(request.url).pathname);
     if (fallback) return fallback;
     return new Response('离线状态，且该页面尚未缓存。', {
       status: 503,

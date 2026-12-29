@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="通鉴书房">
+  <rect width="64" height="64" rx="10" fill="#9e2a1e"/>
+  <rect x="5" y="5" width="54" height="54" rx="5" fill="none" stroke="#fff7ee" stroke-opacity="0.52" stroke-width="1.5"/>
+  <text x="32" y="45" text-anchor="middle" font-family="'Noto Serif TC','Source Han Serif TC','Songti TC','SimSun',serif" font-size="39" font-weight="700" fill="#fff7ee">鉴</text>
+</svg>
