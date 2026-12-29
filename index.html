@@ -4,36 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#9e2a1e" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261229-01" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261229-32" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>通鉴书房 · 资治通鉴全书原文、胡注与白话对照</title>
-  <meta name="description" content="在线阅读《资治通鉴》全书294卷。古籍竖排翻页，原文与白话试译对照，保留胡三省双行夹注和《考异》，支持繁简切换、查字和书签。" />
+  <meta name="description" content="在线阅读《资治通鉴》全书294卷。古籍竖排翻页，原文与白话试译对照，保留胡三省双行夹注和《考异》，可检索原文与译注，按朝代和纪年定位，分享段落或注文。" />
   <link rel="canonical" href="https://www.tongjianshufang.cn/" />
   <meta property="og:site_name" content="通鉴书房" />
   <meta property="og:url" content="https://www.tongjianshufang.cn/" />
   <meta property="og:title" content="通鉴书房 · 资治通鉴原文与白话对照" />
-  <meta property="og:description" content="在线阅读《资治通鉴》全书294卷。古籍竖排翻页，原文与白话试译对照，保留胡三省双行夹注和《考异》，支持繁简切换、查字和书签。" />
+  <meta property="og:description" content="在线阅读《资治通鉴》全书294卷。古籍竖排翻页，原文与白话试译对照，保留胡三省双行夹注和《考异》，可检索原文与译注，按朝代和纪年定位，分享段落或注文。" />
   <meta property="og:image" content="https://www.tongjianshufang.cn/assets/hero-cover.jpg" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="通鉴书房 · 资治通鉴原文与白话对照" />
-  <meta name="twitter:description" content="在线阅读《资治通鉴》全书294卷。古籍竖排翻页，原文与白话试译对照，保留胡三省双行夹注和《考异》，支持繁简切换、查字和书签。" />
+  <meta name="twitter:description" content="在线阅读《资治通鉴》全书294卷。古籍竖排翻页，原文与白话试译对照，保留胡三省双行夹注和《考异》，可检索原文与译注，按朝代和纪年定位，分享段落或注文。" />
   <meta name="twitter:image" content="https://www.tongjianshufang.cn/assets/hero-cover.jpg" />
-<link rel="stylesheet" href="assets/fonts/fonts.css?v=20261229-01">
-<link rel="stylesheet" href="reader.css?v=20261229-01">
-<link rel="stylesheet" href="panels.css?v=20261229-01">
-<link rel="stylesheet" href="turn.css?v=20261229-01">
+<link rel="stylesheet" href="assets/fonts/fonts.css?v=20261229-32">
+<link rel="stylesheet" href="reader.css?v=20261229-32">
+<link rel="stylesheet" href="panels.css?v=20261229-32">
+<link rel="stylesheet" href="turn.css?v=20261229-32">
+<link rel="stylesheet" href="find.css?v=20261229-32">
 </head>
 <body>
 <header class="mast" id="mast">
   <div class="mast-left">
     <div class="brand"><i aria-hidden="true">鑑</i><strong>通鉴书房</strong></div>
+    <button id="homeward" class="tool" data-icon="undo" hidden>回原处</button>
+    <button id="resume" class="tool" hidden>从此读</button>
     <button id="menu" class="tool" data-icon="list" aria-label="目录" title="全书目录"><span>目录</span></button>
+    <button id="find" class="tool" data-icon="search" aria-label="全书检索" title="全书检索（/）" aria-keyshortcuts="/"><span>检索</span></button>
+    <button id="share" class="tool" data-icon="send" aria-label="分享此处" title="分享此处"><span>分享</span></button>
   </div>
   <nav id="modes" aria-label="阅读方式"></nav>
   <div class="tools">
-    <button id="lookup" class="tool" data-icon="search" aria-label="查字" aria-pressed="false" title="查字 · 音义"><span>查字</span></button>
+    <button id="lookup" class="tool" data-icon="lexicon" aria-label="查字" aria-pressed="false" title="查字 · 音义"><span>查字</span></button>
     <button id="script" class="tool" title="切换简体" aria-label="切换简体"><b>繁</b><svg viewBox="0 0 12 16" aria-hidden="true"><path d="M1 5h10L8 2M11 11H1l3 3"/></svg></button>
     <button id="save" class="tool" data-icon="bookmark" aria-label="书签" title="我的书签"><span>书签</span></button>
     <button id="prefs" class="tool" data-icon="sliders" aria-label="版式" title="阅读版式"><span>版式</span></button>
@@ -80,12 +85,17 @@
 </dialog>
 <div id="toast" role="status"></div>
 <div id="position" class="sr" aria-live="polite"></div>
-<script src="catalog.js?v=20261229-01"></script>
-<script src="engine.js?v=20261229-01"></script>
-<script src="icons.js?v=20261229-01"></script>
-<script src="reader.js?v=20261229-01"></script>
-<script src="turn.js?v=20261229-01"></script>
-<script src="lookup.js?v=20261229-01"></script>
-<script src="panels.js?v=20261229-01"></script>
-<script src="controls.js?v=20261229-01"></script>
+<script src="catalog.js?v=20261229-32"></script>
+<script src="engine.js?v=20261229-32"></script>
+<script src="icons.js?v=20261229-32"></script>
+<script src="reader.js?v=20261229-32"></script>
+<script src="turn.js?v=20261229-32"></script>
+<script src="lookup.js?v=20261229-32"></script>
+<script src="panels.js?v=20261229-32"></script>
+<script src="places.js?v=20261229-32"></script>
+<script src="data/find/fold.js?v=20261229-32"></script>
+<script src="find-engine.js?v=20261229-32"></script>
+<script src="find-topics.js?v=20261229-32"></script>
+<script src="find.js?v=20261229-32"></script>
+<script src="controls.js?v=20261229-32"></script>
 </body></html>

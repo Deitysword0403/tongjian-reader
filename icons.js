@@ -1,6 +1,11 @@
 'use strict'
 // 统一用细线图标，中文字体仍由阅读器掌管。
 const paths={
+ undo:'M9 4 3 10l6 6M4 10h10a7 7 0 0 1 7 7v2',
+ send:'M5 9H3.5V21h17V9H19M12 15V2.5M7.5 7 12 2.5 16.5 7',
+ lexicon:'M3 3h18v18H3zM12 6v1M6.8 10V7.5h10.4V10m-8 0h5.6L12 12.3v4.8q0 1-2.4.5M7 13.5h10',
+ filter:'M3 5h18M6 12h12M9 19h6',
+ copy:'M9 8h11v13H9zM5 16H4V3h11v1',
  list:'M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10',
  search:'M17 10.5a6.7 6.7 0 1 1-13.4 0 6.7 6.7 0 1 1 13.4 0Zm-1.8 4.8 5.3 5.3',
  bookmark:'M5.7 3.5h12.6v17L12 16.4l-6.3 4.1z',

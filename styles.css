@@ -764,6 +764,19 @@ html[data-notes="hidden"] .hu-badge {
   display: none;
 }
 
+/* 跨版定位到单条注时，只为这条注保留入口，不更改原有的显隐偏好。 */
+html[data-notes="hidden"] .hu-badge.arrival-note {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+::highlight(reader-arrival) {
+  background-color: rgba(193, 120, 48, 0.26);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-zhu);
+}
+
 /* ======================== 橫排模式（現代手機友好） ======================== */
 html[data-mode="horizontal"] .reader-viewport {
   overflow-y: auto;
@@ -1641,6 +1654,11 @@ html[data-theme="ivory"] .nav-btn:hover {
   font-size: 12.5px;
   line-height: 1.7;
   color: var(--ink-note);
+}
+
+.notice-box a {
+  color: var(--accent-zhu);
+  text-underline-offset: 0.2em;
 }
 
 /* 胡注詳情浮卡 */

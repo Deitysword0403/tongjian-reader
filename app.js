@@ -25,9 +25,12 @@
     hashVolumeId = '';
   }
   if (hashVolumeId && hashVolumeId !== pageVolumeId) {
-    const hashVolume = VOLUMES.find((volume) => volume.id === hashVolumeId);
-    if (hashVolume) {
-      window.location.replace(new URL(getVolumeHref(hashVolume), document.baseURI).href);
+    const read = readRoute(hashVolumeId);
+    const hashVolume = getVolumeMeta(read?.volumeId || hashVolumeId);
+    if (hashVolume && hashVolume.id !== pageVolumeId) {
+      const url = new URL(getVolumeHref(hashVolume), document.baseURI);
+      if (read) url.hash = hashVolumeId;
+      window.location.replace(url.href);
       return;
     }
   }
@@ -191,9 +194,6 @@
     lblSource: '底本与版权声明',
     sourceText:
       '本页为《资治通鉴》卷一（周纪一）全文。正文与胡三省音注均属公有领域古籍；本站仅取原文与旧注，未采用底本的现代译文或校勘记。标点、分段与繁简对应为试行整理版，尚待以古刻本影像复核。',
-    lblFeedback: '试读反馈 / 关注更新',
-    feedbackText:
-      '「通鉴书房」正在持续校录与扩充卷次。正式上线后，可在此放置你的<strong>公众号 / 交流群 / 勘误入口</strong>，把首次访客留存下来。',
     popoverTag: '胡三省音注',
     commentTag: '司马光史论',
     glossBadge: '今译参考 · 辅读',
@@ -261,6 +261,8 @@
   let lastPopoverTrigger = null;
   let lastFocusBeforeDrawer = null;
   let lastFocusBeforeQuote = null;
+  const readingBlocks = [];
+  let arrival = null;
 
   function prefersReducedMotion() {
     return motionQuery.matches;
@@ -317,8 +319,6 @@
     tocList: document.getElementById('toc-list'),
     lblSource: document.getElementById('lbl-source'),
     sourceText: document.getElementById('source-text'),
-    lblFeedback: document.getElementById('lbl-feedback'),
-    feedbackText: document.getElementById('feedback-text'),
     popover: document.getElementById('note-popover'),
     popoverTag: document.getElementById('popover-tag'),
     popoverRaw: document.getElementById('popover-raw'),
@@ -520,6 +520,8 @@
 
   function renderContent() {
     hidePopover();
+    readingBlocks.length = 0;
+    arrival = null;
     els.content.innerHTML = '';
     if (!volumeLoaded) {
       const placeholder = document.createElement('p');
@@ -541,6 +543,7 @@
       sec.blocks.forEach((block, blockIndex) => {
         const blockId = `${sec.id}-b${blockIndex}`;
         const stampBlock = (element) => {
+          readingBlocks.push({ element, block });
           element.id = blockId;
           element.dataset.blockKey = blockId;
           element.dataset.sectionId = sec.id;
@@ -719,8 +722,6 @@
     els.lblToc.textContent = UI.lblToc;
     els.lblSource.textContent = UI.lblSource;
     els.sourceText.textContent = getSourceText();
-    els.lblFeedback.textContent = UI.lblFeedback;
-    els.feedbackText.innerHTML = UI.feedbackText;
     els.glossBadge.textContent = UI.glossBadge;
     els.quoteModalTitle.textContent = UI.quoteModalTitle;
     els.btnDownloadQuote.textContent = UI.downloadQuote;
@@ -748,19 +749,170 @@
     return window.location.protocol === 'file:' ? `${dir}index.html` : dir;
   }
 
+  // 两版都以整卷的块、片、片内 Unicode 码点作坐标。卷首与纪年标题的片号为 -1。
+  function readRoute(hash) {
+    const match = /^read\/(\d{1,3})\/(\d{1,6})\/(-1|\d{1,6})\/(\d{1,6})$/.exec(hash);
+    if (!match) return null;
+    return { volumeId: 'vol-' + match[1].padStart(3, '0'), n: +match[2], j: +match[3], o: +match[4] };
+  }
+
+  // 保留原有的大字文本节点，按需展开双行夹注。注号按钮和注文本体共用一个片号。
+  function* readingPieces({ element, block }, target = null) {
+    let j = block.text ? -1 : 0;
+    for (const child of element.childNodes) {
+      if (child.classList?.contains('hu-badge')) continue;
+      const segment = block.segments?.[j];
+      const id = segment?.type === 'hu' ? segment.id.slice(3) : '';
+      const badge = id && state.notes !== 'inline' ? child.nextSibling : null;
+      if (badge && target?.j === j) badge.classList.add('arrival-note');
+      const root = badge || child;
+      const columns = root.querySelectorAll?.('.hu-col');
+      const nodes = columns?.length ? Array.from(columns, col => col.firstChild)
+        : [root.nodeType === Node.TEXT_NODE ? root : root.firstChild];
+      let offset = 0;
+      for (const node of nodes) {
+        if (!node) continue;
+        const chars = Array.from(node.nodeValue);
+        yield { j, id, offset, node, chars, badge };
+        offset += chars.length;
+      }
+      j++;
+    }
+  }
+
+  function readingRange({ node, chars }, start, length = 1) {
+    const range = document.createRange();
+    const from = chars.slice(0, start).join('').length;
+    range.setStart(node, from);
+    range.setEnd(node, from + chars.slice(start, start + length).join('').length);
+    return range;
+  }
+
+  function showArrival(target) {
+    const record = readingBlocks[target.n];
+    if (!record) return false;
+    for (const piece of readingPieces(record, target)) {
+      if (piece.j !== target.j || !piece.chars.length) continue;
+      const o = piece.badge ? 0 : target.o - piece.offset;
+      if (o < 0 || o >= piece.chars.length) continue;
+      const range = readingRange(piece, o, 8);
+      const rect = range.getClientRects()[0];
+      if (!rect) return false;
+      const { vp, vertical, edge } = getReadingGeometry();
+      if (vertical) setScrollInstant(vp.scrollLeft + rect.right - edge + 48, vp.scrollTop);
+      else setScrollInstant(vp.scrollLeft, vp.scrollTop + rect.top - edge - 40);
+      arrival = { ...target, id: piece.id, left: vp.scrollLeft, top: vp.scrollTop, range };
+      if ('highlights' in CSS && typeof Highlight !== 'undefined') {
+        const mark = new Highlight(range);
+        CSS.highlights.set('reader-arrival', mark);
+        setTimeout(() => {
+          if (CSS.highlights.get('reader-arrival') === mark) CSS.highlights.delete('reader-arrival');
+        }, 4800);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function stillAtArrival() {
+    if (!arrival) return false;
+    if (Math.abs(els.viewport.scrollLeft - arrival.left) < 2 &&
+        Math.abs(els.viewport.scrollTop - arrival.top) < 2) return true;
+    // 字体加载后滚动量可能由浏览器自动补偿。原字仍在起始两行内时，保留精确位置。
+    const r = arrival.range.getClientRects()[0];
+    if (!r) return false;
+    const view = els.viewport.getBoundingClientRect();
+    const distance = state.mode === 'vertical' ? view.right - r.right : r.top - view.top;
+    return distance >= 0 && distance < 128;
+  }
+
+  function followReadRoute(target) {
+    if (!target || target.volumeId !== DATA.id) return false;
+    const block = readingBlocks[target.n]?.block;
+    if (!block) return false;
+    target.j = block.text ? -1 : block.segments[target.j] ? target.j : 0;
+    const source = block.text || block.segments[target.j];
+    if (!source?.[state.script]) return false;
+    target.o = Math.min(target.o, Array.from(source[state.script]).length - 1);
+    els.content.querySelector('.arrival-note')?.classList.remove('arrival-note');
+    if (!showArrival(target)) return false;
+    const initial = arrival;
+    // 后备字形更换与双行夹注重排后重新量一次。已经往下读时不再拉回。
+    document.fonts?.ready.then(() => {
+      if (initial === arrival && stillAtArrival()) showArrival(target);
+    });
+    return true;
+  }
+
+  function visiblePosition() {
+    if (!readingBlocks.length) return null;
+    if (stillAtArrival()) return arrival;
+    const { vertical, edge, vp } = getReadingGeometry();
+    const view = vp.getBoundingClientRect();
+    const inView = r => vertical ? r.left < edge && r.right > view.left : r.bottom > edge && r.top < view.bottom;
+    for (const [n, record] of readingBlocks.entries()) {
+      if (!inView(record.element.getBoundingClientRect())) continue;
+      for (const piece of readingPieces(record)) {
+        const range = document.createRange();
+        range.selectNodeContents(piece.node);
+        if (!inView(range.getBoundingClientRect())) continue;
+        // 长段可能横跨多屏，二分找出视口起始一行或一栏的第一个字。
+        let lo = 0, hi = piece.chars.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          const r = readingRange(piece, mid).getBoundingClientRect();
+          const before = vertical ? (r.left + r.right) / 2 > edge : (r.top + r.bottom) / 2 < edge;
+          if (before) lo = mid + 1;
+          else hi = mid;
+        }
+        if (lo < piece.chars.length) return { n, j: piece.j, o: piece.offset + lo, id: piece.id };
+      }
+    }
+    return null;
+  }
+
+  function refreshPagedLink() {
+    const link = els.pagedLink;
+    if (!link) return;
+    const v = Number(DATA.id.replace(/^vol-/, ''));
+    const p = visiblePosition();
+    const path = [v];
+    if (p) {
+      path.push(p.n, p.j, p.o, 'pair');
+      const block = readingBlocks[p.n].block;
+      const length = Array.from((block.text || block.segments[p.j])[state.script]).length;
+      if (p.id) {
+        path.push(p.id, 'note', p.o, Math.min(length, p.o + 8));
+      } else {
+        // 翻页版的正文标记以去掉夹注后的整段为基准。
+        let before = 0;
+        for (let j = 0; j < p.j; j++) {
+          const s = block.segments[j];
+          if (s.type !== 'hu') before += Array.from(s[state.script]).length;
+        }
+        path.push('text', before + p.o, before + Math.min(length, p.o + 8));
+      }
+    }
+    link.href = 'index.html#' + path.join('/');
+  }
+
   function addPagedReaderLink() {
     if (!els.lblVolumes) return;
     const link = document.createElement('a');
     link.className = 'volume-btn';
     // 各卷入口的 <base> 与卷一同指向站点根目录，离线打开也能切换。
-    link.href = `index.html#${Number(DATA.id.replace(/^vol-/, ''))}`;
-    link.textContent = '切换到本卷翻页版';
+    els.pagedLink = link;
+    refreshPagedLink();
+    link.textContent = '从此处切换到翻页版';
     link.style.marginBottom = '14px';
     const arrow = document.createElement('span');
     arrow.textContent = '→';
     arrow.setAttribute('aria-hidden', 'true');
     link.appendChild(arrow);
-    link.addEventListener('click', saveCurrentPosition);
+    link.addEventListener('click', () => {
+      refreshPagedLink();
+      saveCurrentPosition();
+    });
     els.lblVolumes.before(link);
   }
 
@@ -1687,11 +1839,23 @@
       return;
     }
     if (!id || id === DATA.id) return;
-    const target = VOLUMES.find((volume) => volume.id === id);
+    const read = readRoute(id);
+    if (read?.volumeId === DATA.id) {
+      hashVolumeId = id;
+      if (!volumeLoaded) return;
+      closeDrawer({ restoreFocus: false });
+      closeStylePanel();
+      hidePopover();
+      followReadRoute(read);
+      return;
+    }
+    const target = getVolumeMeta(read?.volumeId || id);
     if (!target) return;
     saveCurrentPosition();
     clearTimeout(positionSaveTimer);
-    window.location.replace(new URL(getVolumeHref(target), document.baseURI).href);
+    const url = new URL(getVolumeHref(target), document.baseURI);
+    if (read) url.hash = id;
+    window.location.replace(url.href);
   }
 
   function showPopover(tag, rawText, glossText, options = {}) {
@@ -1736,6 +1900,7 @@
   }
 
   function openDrawer() {
+    refreshPagedLink();
     closeStylePanel();
     hidePopover();
     lastFocusBeforeDrawer = document.activeElement;
@@ -2415,6 +2580,11 @@
   }
 
   function restoreInitialPosition() {
+    if (followReadRoute(readRoute(hashVolumeId))) {
+      updateProgress();
+      requestAnimationFrame(() => { suppressPositionSave = false; });
+      return;
+    }
     const hashSectionId = getHashSectionId();
     if (hashSectionId) {
       requestAnimationFrame(() => {

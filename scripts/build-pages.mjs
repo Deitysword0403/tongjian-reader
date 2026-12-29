@@ -7,7 +7,8 @@
  *
  * Outputs:
  *   data/catalog.js       lightweight volume/section/year metadata loaded at startup
- *   data/search-index.js  compact full-text index loaded only when search is used
+ *   data/search-index*.js  two legacy scroll reader indexes
+ *   data/find/*.js        lazy paged reader indexes, with a small shared folding table
  *   juan/NNN/index.html   crawlable per-volume entry pages
  *   sitemap.xml           one URL per volume
  *   sw.js                 app-shell precache + runtime caching (version from index.html)
@@ -29,6 +30,7 @@ if (!versionMatch) {
   throw new Error('index.html must reference reader.js?v=<release>.');
 }
 const RELEASE_VERSION = versionMatch[1];
+await import('./build-find.mjs');
 for (const match of (home + template).matchAll(/\?v=([^"'&\s]+)/g)) {
   if (match[1] !== RELEASE_VERSION) {
     throw new Error(`Inconsistent version in index.html or scroll.html: ?v=${match[1]} (expected ${RELEASE_VERSION}).`);
@@ -312,6 +314,7 @@ for (const url of precacheList) {
   if (/\.woff2(?:$|\?)/i.test(url)) throw new Error(`Font subsets must not be precached: ${url}`);
   if (/\/data\/vol\d+\.js/i.test(url)) throw new Error(`Volume data must not be precached: ${url}`);
   if (/search-index/i.test(url)) throw new Error(`Search index must not be precached: ${url}`);
+  if (/^\/data\/find\/(?!fold\.js)/.test(url)) throw new Error(`Search shard must not be precached: ${url}`);
   if (/^\/juan\//.test(url)) throw new Error(`Volume pages must not be precached: ${url}`);
 }
 

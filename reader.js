@@ -42,7 +42,13 @@ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
 const spreadStart=p=>Math.floor(clamp(p,0,pages.length-1)/step)*step
 const firstLocation=p=>loc(pages[p][0][0])
 const pageAt=pos=>Math.max(0,pages.findLastIndex(a=>cmp(loc(a[0][0]),pos)<=0))
-const atYear=n=>C.y.findLast(r=>r[0]<=n)||C.y[0]
+function yearOf(v,n){
+ // 帝号和帝号下的注排在新君首个年题之前。
+ const y=catalog[v].y
+ const anchor=typeof findKings==='undefined'?n:findKings[v]?.[n]??n
+ return y.findLast(r=>r[0]<=anchor)||y[0]
+}
+const atYear=n=>yearOf(V,n)
 const trimRef=s=>Array.from(s).slice(0,24).join('')
 function numberCN(i){
  const digit='〇一二三四五六七八九'
@@ -54,8 +60,9 @@ function toast(msg){
  clearTimeout(timer);timer=setTimeout(()=>e.classList.remove('visible'),2100)
 }
 function persist(){
- if(where)cfg.last=[V,...where]
- try{localStorage.setItem(key,JSON.stringify(cfg))}
+ if(where&&!visit)cfg.last=[V,...where]
+ const stored=visit?{...cfg,last:visit.last,mode:visit.mode,lang:visit.lang}:cfg
+ try{localStorage.setItem(key,JSON.stringify(stored))}
  catch{toast('当前浏览器未允许保存进度')}
 }
 function fetchVolume(v){
@@ -78,7 +85,7 @@ function styleReader(){
  root.style.setProperty('--face',cfg.lang?'var(--song)':'var(--traditional)')
 }
 styleReader()
-async function openBook(v,pos,end=false,noteId,across=0){
+async function openBook(v,pos,end=false,noteId,across=0,prepare){
  if(!Number.isInteger(v)||!catalog[v])return
  const id=++token
  turn.stop()
@@ -89,17 +96,24 @@ async function openBook(v,pos,end=false,noteId,across=0){
  catch{
   if(id===token){
    clearTimeout(loadingTimer)
-   const retry=btn('重新载入',()=>openBook(v,pos,end,noteId))
-   $('#loading').replaceChildren('未能读取卷'+v+'　',retry);$('#loading').hidden=false
+   const retry=btn('重新载入',()=>openBook(v,pos,end,noteId,across,prepare))
+   const loading=$('#loading')
+   loading.replaceChildren('未能读取卷'+v+'　',retry)
+   if(B)loading.append(btn('取消',()=>{loading.hidden=true;loading.textContent='正在展卷'}))
+   loading.hidden=false
   }
   return
  }
  if(id!==token)return
  clearTimeout(loadingTimer);$('#loading').hidden=true;$('#loading').textContent='正在展卷'
- ui.close();V=v;C=catalog[v];B=paginate.forReading(data)
+ ui.close()
+ const previous=readingPlace()
+ V=v;C=catalog[v];B=paginate.forReading(data)
  if(!C.ready&&['白话','对照'].includes(cfg.mode)){cfg.mode='点注';toast('本卷译稿未齐，已切到点注')}
  notes=new Map()
  B.forEach((b,n)=>b.s.forEach((z,j)=>{if(z[2])notes.set(z[2],{z,n,j})}))
+ foundPlace=null
+ if(prepare)pos=prepare(previous,pos)??pos
  if(noteId&&notes.has(noteId))pos=[notes.get(noteId).n,notes.get(noteId).j,0]
  layout(pos&&B[pos[0]]?pos:[C.a,-1,0],end,across)
  if(noteId&&notes.has(noteId))note(noteId)
@@ -152,10 +166,17 @@ function mode(m){
  turn.stop()
  const white=cfg.mode==='白话'||m==='白话'
  const pos=white?translateAnchor(m):where
+ if(white){
+  // 切换读法后仍停在这一处时，往返用原坐标，避免两次换算后退到上一页。
+  pairedAnchors.set(pos,where)
+  pairedAnchors.set(where,pos)
+ }
  cfg.mode=m;layout(pos)
 }
+const pairedAnchors=new WeakMap()
 // 长段换读法时按段内进度定位。每段全译仍可在对照页连续阅读。
 function translateAnchor(m,pos=where){
+ if(pairedAnchors.has(pos))return pairedAnchors.get(pos).slice()
  const [n,j,o]=pos,b=B[n]
  if(b.x)return [n,-1,0]
  const widths=b.s.map(z=>z[2]?0:Array.from(z[cfg.lang]).length)
@@ -224,12 +245,13 @@ function leaf(side,p,translation=false){
     e.append(...r.v.map(x=>el('span','',x)))
     if(!r.v[1])e.classList.add('single-note')
    }else e.textContent=r.v
+   if(foundPlace&&!r.h)markPiece(e,r)
    if(r.h){
     if(r.len===.5)e.classList.add('dense')
     e.dataset.id=r.h;e.title='注 '+r.h+' · 原注与译文'
     e.setAttribute('aria-label','注 '+r.h+'，查看原注与译文')
     e.onclick=()=>{where=loc(r);chosen=r.n;persist();syncPosition();note(r.h)}
-   }else e.onclick=()=>pick(r.n,loc(r),true)
+   }else e.onclick=()=>pick(r.n,$('mark',e)&&foundPlace?foundPlace.pos:loc(r),true)
    strip.append(e)
   }
   g.append(strip)
@@ -351,6 +373,7 @@ function highlight(root,n){
 function pick(n,anchor,source){
  if(!reading()&&!ui.open)return
  const r=pages[idx].flat().find(r=>passageIndex(r.n)===n)
+ if(!source&&foundPlace?.n===n&&$('.piece[data-n="'+n+'"] mark',host))anchor=foundPlace.pos
  chosen=n;where=anchor|| (r?loc(r):[n,0,0])
  persist();syncPosition()
  if(cfg.mode==='对照'&&phone()&&source){mobileTranslation();return}
@@ -433,4 +456,5 @@ function syncControls(){
  $('#progress').max=pages.length;$('#progress').value=idx+1
  syncSeek(idx)
  syncPosition()
+ updateVisit()
 }

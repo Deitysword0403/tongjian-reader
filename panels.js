@@ -77,6 +77,7 @@ function show(title,view='dictionary'){
 function panelReturn(){
  const s=panelStack.pop()
  if(!s){ui.close();return}
+ if(ui.dataset.view==='find')ui.dispatchEvent(new Event('leavefind'))
  $('#return').hidden=!panelStack.length
  ui.dataset.view=s.view
  $('#title').textContent=s.title
@@ -273,7 +274,10 @@ function note(id){
  const jump=btn('原文',locate,'quick-locate','pin')
  jump.setAttribute('aria-label','定位到原文')
  next.before(jump)
- panel.append(btn('回原文',locate,'action','pin'))
+ const shareNote=btn('分享本注',()=>sharePlace(id),'sub','send')
+ shareNote.classList.add('share-short')
+ panel.append(btn('回原文',locate,'action','pin'),shareNote)
+ markNote(id)
 }
 function noteList(){
  if(!B)return
@@ -303,6 +307,11 @@ function front(){
   if(b.t)panel.append(el('small','',b.t))
   for(const z of b.s)panel.append(z[2]?btn('注 '+z[2]+'　'+trimRef(z[cfg.lang])+'…',()=>note(z[2]),'row'):el('p','original',z[cfg.lang]))
  }
+ if(foundPlace&&!foundPlace.id&&foundPlace.n<C.a){
+  const b=B[foundPlace.n],text=foundPlace.type==='white'?b.t:b.x?.[cfg.lang]||bodyText(b)
+  const line=$$('p,small',panel).find(p=>p.textContent===text)
+  if(line)markText(line,text,foundPlace.start,foundPlace.end)
+ }
  panel.append(btn('从卷首开始阅读',()=>{ui.close();layout([C.a,-1,0])},'action','cover'))
 }
 function compare(n){
@@ -316,7 +325,7 @@ function compare(n){
  }
  panel.append(text)
  if(b.t)panel.append(el('h3','','白话试译'),el('p','',b.t))
- panel.append(btn('在对照页阅读',()=>{ui.close();mode('对照')},'action','paired'))
+ panel.append(btn('在对照页阅读',()=>{ui.close();mode('对照')},'action','paired'),btn('分享本段',()=>sharePlace(),'sub share-short','send'))
 }
 function markIndex(){
  if(!B)return -1
@@ -344,7 +353,7 @@ function bookmarks(){
  if(!B)return
  show('我的书签','marks')
  const here=markIndex()>=0
- panel.append(btn(here?'移除本页书签':'收藏当前位置',()=>{toggleMark(true);bookmarks()},'action',here?'check':'bookmark'),
+ panel.append(btn(here?'移除本页书签':'收藏当前位置',()=>{toggleMark(true);bookmarks()},'action',here?'check':'bookmark'),btn('分享此处',()=>sharePlace(),'sub share-short','send'),
   el('small','hint','书签和阅读进度保存在当前浏览器中。'))
  cfg.marks.forEach(({v,pos,title,date,mode:m,lang,white},i)=>{
   const entry=el('div','bookmark')
@@ -395,9 +404,9 @@ function preferences(){
  guide.append(el('h3','','阅读小记'),el('p','','从右向左读。点左边、按 ← 或向右拖动书页向后读，反向返回。电脑可拖动页边或页脚，点页码直接跳页。按 F 专注阅读，Esc 退出。'),
   el('p','','胡注排成双行小字。点小字或注号可读原注和试译。点选对照页的段落可定位另一面，手机点正文展开白话。跨页长段按进度估算位置，保留整段供核对。'))
  if(reduced.matches)guide.append(el('small','','已遵循系统的“减少动态效果”设置。'))
- guide.append(el('p','','白话和注译为试译稿，疑难处请对照原文。卷轴版保留全书检索和原有批注，两版分别保存进度。'))
+ guide.append(el('p','','按 / 检索全书。点结果可临时查阅，点“回原处”接着读。点“从此读”可把阅读进度改到新位置。白话和注译为试译稿，疑难处请对照原文。'))
  panel.append(guide)
- for(const [name,href]of [['阅读指南 · 操作与选页','guide.html'],['第一卷 · 全文译注校读','translation.html'],['第二卷 · 全文译注校读','vol2-preview.html'],['底本与整理说明','sources.txt'],['连续卷轴版 · 全书搜索与批注 ↗',V===1?'scroll.html':'juan/'+String(V).padStart(3,'0')+'/index.html']]){
+ for(const [name,href]of [['从此处切换到连续卷轴版 ↗',scrollEdition()],['阅读指南 · 操作与选页','guide.html'],['第一卷 · 全文译注校读','translation.html'],['第二卷 · 全文译注校读','vol2-preview.html'],['底本与整理说明','sources.txt']]){
   const a=el('a','row',name);a.href=href;a.target='_blank';a.rel='noopener noreferrer';panel.append(a)
  }
 }

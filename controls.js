@@ -120,6 +120,7 @@ document.addEventListener('keydown',e=>{
  if(!reading()||e.target.matches('input,textarea,select,[contenteditable]')||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return
  const quiet=!$('#unfocus').hidden
  switch(e.key){
+  case '/':if(!e.repeat)openSearch();break
   case 'ArrowLeft':case 'PageDown':move(1);break
   case 'ArrowRight':case 'PageUp':move(-1);break
   case 'Home':jump(0,false);break
@@ -163,13 +164,12 @@ function start(){
  }
  const parts=route.split('/')
  // 兼容既有的卷、段、片、字深链接；试读清单可另附读法和注号。
- const routeModes={bare:'原文',hu:'胡注',point:'点注',pair:'对照',white:'白话'}
  const method=parts.findIndex(s=>Object.hasOwn(routeModes,s))
  const [v,...pos]=route?(method>=0?parts.slice(0,method):parts).map(Number):cfg.last||[1,10,0,0]
  if(catalog[v]&&Number.isInteger(v)){
-  if(route)cfg.mode=method>=0?routeModes[parts[method]]:catalog[v].ready?'对照':'胡注'
-  const noteId=method>=0&&/^\d+$/.test(parts[method+1])?parts[method+1]:null
-  openBook(v,Number.isInteger(pos[0])&&pos[0]>=0?[pos[0],pos[1]||0,pos[2]||0]:null,false,noteId)
+  const anchor=Number.isInteger(pos[0])&&pos[0]>=0?[pos[0],Number.isInteger(pos[1])?pos[1]:0,Number.isInteger(pos[2])?pos[2]:0]:null
+  if(route)openReference(v,anchor,method>=0?parts.slice(method):[])
+  else openBook(v,anchor)
  }else openBook(1)
 }
 window.onhashchange=start

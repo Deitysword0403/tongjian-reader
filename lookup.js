@@ -78,6 +78,7 @@ async function define(word,n=null){
   excerpt.setAttribute('aria-expanded','false');results.append(excerpt)
  }
  results.append(el('p','',hits.length?'摘句供比对，需结合原段判断字义。':'本地胡注摘句中没有匹配项。'))
+ results.append(btn('全书检索「'+word+'」',()=>openSearch(word),'row','search'))
  const a=el('a','row','在汉典查「'+word+'」 ↗')
  a.href='https://www.zdic.net/hans/'+encodeURIComponent(word);a.target='_blank';a.rel='noopener noreferrer'
  results.append(a,el('small','','本地音读、反切与英释来自 Unihan 17.0。读音按字列出，未按文意定音。仅点击外链时将查询词交给汉典。'))
